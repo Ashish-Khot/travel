@@ -19,7 +19,6 @@ import TravelTipsPanel from './components/TravelTipsPanel';
 import EmergencySupportPanel from './components/EmergencySupportPanel';
 import TouristProfile from './components/TouristProfile';
 import TouristSettings from './components/TouristSettings';
-import TouristNotifications from './components/TouristNotifications';
 import CreateTravelogue from './components/CreateTravelogue';
 import MyTravelogues from './components/MyTravelogues';
 import TravelogueSearch from './components/TravelogueSearch';
@@ -44,7 +43,6 @@ function TouristDashboard() {
   // Sidebar navigation items
   const navItems = [
     { label: 'Dashboard', value: 'Dashboard' },
-    { label: 'Notifications', value: 'Notifications' },
     { label: 'Explore Destinations', value: 'Explore Destinations' },
     { label: 'Explore Guides', value: 'Explore Guides' },
     { label: 'My Bookings', value: 'My Bookings' },
@@ -101,7 +99,6 @@ function TouristDashboard() {
               </Box>
             </Box>
           )}
-          {selectedTab === 'Notifications' && <TouristNotifications />}
           {selectedTab === 'Explore Destinations' && <ExploreDestinations />}
           {selectedTab === 'Explore Guides' && <ExploreGuides />}
           {selectedTab === 'My Bookings' && <MyBookings />}

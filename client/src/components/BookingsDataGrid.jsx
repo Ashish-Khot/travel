@@ -1,229 +1,435 @@
 
 import * as React from 'react';
-import { DataGrid } from '@mui/x-data-grid';
-import { Button, Box, Chip, Stack, CircularProgress, Typography, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Snackbar, Alert } from '@mui/material';
+import { Box, Button, Chip, CircularProgress, Typography, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Snackbar, Alert, Tabs, Tab, Grid, Avatar } from '@mui/material';
 import api from '../api';
 
+const getStatusConfig = (status) => {
+  const configs = {
+    pending: { color: '#f59e0b', bgColor: '#fef3c7', icon: '⏳', label: 'Pending' },
+    confirmed: { color: '#f59e0b', bgColor: '#fef3c7', icon: '⏳', label: 'Confirmed' },
+    accepted: { color: '#10b981', bgColor: '#d1fae5', icon: '✅', label: 'Accepted' },
+    completed: { color: '#06b6d4', bgColor: '#cffafe', icon: '✓', label: 'Completed' },
+    rejected: { color: '#ef4444', bgColor: '#fee2e2', icon: '❌', label: 'Rejected' },
+    cancelled: { color: '#ef4444', bgColor: '#fee2e2', icon: '✕', label: 'Cancelled' },
+  };
+  return configs[status?.toLowerCase()] || configs.pending;
+};
 
+const BookingCard = ({ booking, isLoading, onAccept, onReject, onChat, onMessage }) => {
+  const status = booking.status?.toLowerCase() || 'pending';
+  const statusConfig = getStatusConfig(status);
+  
+  let dateRange = '';
+  if (booking.startDateTime && booking.endDateTime) {
+    const start = new Date(booking.startDateTime);
+    const end = new Date(booking.endDateTime);
+    const sameDay = start.toDateString() === end.toDateString();
+    if (sameDay) {
+      dateRange = `${start.toLocaleDateString()} ${start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - ${end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    } else {
+      dateRange = `${start.toLocaleDateString()} - ${end.toLocaleDateString()}`;
+    }
+  }
 
+  const canAccept = status === 'pending';
+  const canReject = status === 'pending';
+
+  return (
+    <Box
+      sx={{
+        p: 3,
+        bgcolor: '#fff',
+        borderRadius: 3,
+        border: '1px solid #e5e7eb',
+        boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+        transition: 'all 0.3s ease',
+        '&:hover': {
+          boxShadow: '0 12px 24px rgba(0,0,0,0.12)',
+          transform: 'translateY(-4px)',
+          borderColor: '#1976d2'
+        }
+      }}
+    >
+      {/* Header */}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', mb: 2.5 }}>
+        <Box sx={{ flex: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
+            <Avatar sx={{ bgcolor: '#dbeafe', color: '#1976d2', fontWeight: 700 }}>
+              {booking.touristId?.name?.charAt(0)?.toUpperCase() || '?'}
+            </Avatar>
+            <Box>
+              <Typography variant="h6" fontWeight={700} sx={{ lineHeight: 1 }}>
+                {booking.touristId?.name || 'Unknown Tourist'}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {booking.touristId?.email || 'No email'}
+              </Typography>
+            </Box>
+          </Box>
+        </Box>
+        
+        {/* Status Badge */}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+            px: 2,
+            py: 1,
+            borderRadius: 2,
+            bgcolor: statusConfig.bgColor,
+            flexShrink: 0
+          }}
+        >
+          <span style={{ fontSize: 16 }}>{statusConfig.icon}</span>
+          <Typography variant="subtitle2" fontWeight={700} sx={{ color: statusConfig.color }}>
+            {statusConfig.label}
+          </Typography>
+        </Box>
+      </Box>
+
+      {/* Details Grid */}
+      <Grid container spacing={3} sx={{ mb: 3 }}>
+        {/* Tour/Destination */}
+        <Grid item xs={12} sm={6}>
+          <Box>
+            <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: 'block', mb: 0.5 }}>
+              📍 DESTINATION
+            </Typography>
+            <Typography variant="subtitle1" fontWeight={700}>
+              {booking.destination || 'Not specified'}
+            </Typography>
+          </Box>
+        </Grid>
+
+        {/* Date & Time */}
+        <Grid item xs={12} sm={6}>
+          <Box>
+            <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: 'block', mb: 0.5 }}>
+              📅 DATE & TIME
+            </Typography>
+            <Typography variant="subtitle1" fontWeight={700}>
+              {dateRange || 'Not set'}
+            </Typography>
+          </Box>
+        </Grid>
+
+        {/* Amount */}
+        <Grid item xs={12} sm={6}>
+          <Box>
+            <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: 'block', mb: 0.5 }}>
+              💰 AMOUNT
+            </Typography>
+            <Typography variant="h6" fontWeight={800} sx={{ color: '#1976d2' }}>
+              ${booking.price || 0}
+            </Typography>
+          </Box>
+        </Grid>
+
+        {/* Booking Date */}
+        <Grid item xs={12} sm={6}>
+          <Box>
+            <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: 'block', mb: 0.5 }}>
+              📌 BOOKED ON
+            </Typography>
+            <Typography variant="subtitle1" fontWeight={700}>
+              {new Date(booking.createdAt || booking.startDateTime).toLocaleDateString()}
+            </Typography>
+          </Box>
+        </Grid>
+      </Grid>
+
+      {/* Action Buttons */}
+      <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+        {/* Accept Button */}
+        {canAccept && (
+          <Button
+            variant="contained"
+            sx={{
+              flex: 1,
+              minWidth: 120,
+              textTransform: 'none',
+              fontWeight: 700,
+              borderRadius: 2,
+              bgcolor: '#10b981',
+              padding: '10px 20px',
+              boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)',
+              '&:hover': {
+                bgcolor: '#059669',
+                boxShadow: '0 6px 20px rgba(16, 185, 129, 0.4)'
+              },
+              '&:disabled': {
+                bgcolor: '#d1d5db'
+              }
+            }}
+            onClick={onAccept}
+            disabled={isLoading}
+            startIcon={isLoading ? <CircularProgress size={18} color="inherit" /> : null}
+          >
+            ✅ Accept
+          </Button>
+        )}
+
+        {/* Reject Button */}
+        {canReject && (
+          <Button
+            variant="outlined"
+            sx={{
+              flex: 1,
+              minWidth: 120,
+              textTransform: 'none',
+              fontWeight: 700,
+              borderRadius: 2,
+              borderColor: '#ef4444',
+              color: '#ef4444',
+              borderWidth: 2,
+              padding: '10px 20px',
+              '&:hover': {
+                bgcolor: '#fee2e2',
+                borderColor: '#ef4444'
+              },
+              '&:disabled': {
+                borderColor: '#d1d5db',
+                color: '#d1d5db'
+              }
+            }}
+            onClick={onReject}
+            disabled={isLoading}
+            startIcon={isLoading ? <CircularProgress size={18} color="inherit" /> : null}
+          >
+            ❌ Reject
+          </Button>
+        )}
+
+        {/* Chat Button */}
+        <Button
+          variant="outlined"
+          sx={{
+            flex: 1,
+            minWidth: 120,
+            textTransform: 'none',
+            fontWeight: 700,
+            borderRadius: 2,
+            borderColor: '#1976d2',
+            color: '#1976d2',
+            borderWidth: 2,
+            padding: '10px 20px',
+            '&:hover': {
+              bgcolor: '#dbeafe'
+            }
+          }}
+          onClick={onChat}
+        >
+          💬 Chat
+        </Button>
+
+        {/* Send Message Button - Only show for confirmed/accepted */}
+        {(status === 'confirmed' || status === 'accepted' || status === 'completed') && (
+          <Button
+            variant="contained"
+            sx={{
+              flex: 1,
+              minWidth: 120,
+              textTransform: 'none',
+              fontWeight: 700,
+              borderRadius: 2,
+              bgcolor: '#06b6d4',
+              padding: '10px 20px',
+              boxShadow: '0 4px 12px rgba(6, 182, 212, 0.3)',
+              '&:hover': {
+                bgcolor: '#0891b2',
+                boxShadow: '0 6px 20px rgba(6, 182, 212, 0.4)'
+              }
+            }}
+            onClick={onMessage}
+          >
+            📧 Message
+          </Button>
+        )}
+      </Box>
+    </Box>
+  );
+};
 
 export default function BookingsDataGrid({ bookings = [], onStatusChange, onChat }) {
-  // State for message dialog
   const [msgDialogOpen, setMsgDialogOpen] = React.useState(false);
   const [msgText, setMsgText] = React.useState('');
   const [msgLoading, setMsgLoading] = React.useState(false);
   const [msgSuccess, setMsgSuccess] = React.useState(false);
   const [msgError, setMsgError] = React.useState('');
-  const [msgTourist, setMsgTourist] = React.useState(null);
-    // Open message dialog for a tourist
-    const handleOpenMsgDialog = (tourist) => {
-      setMsgTourist(tourist);
-      setMsgText('');
-      setMsgDialogOpen(true);
-      setMsgError('');
-    };
-
-    // Send message to tourist (simulate API call)
-    const handleSendMsg = async () => {
-      if (!msgText.trim()) {
-        setMsgError('Message cannot be empty.');
-        return;
-      }
-      setMsgLoading(true);
-      setMsgError('');
-      try {
-        // Replace with real API call as needed
-        await new Promise((res) => setTimeout(res, 900));
-        setMsgSuccess(true);
-        setMsgDialogOpen(false);
-      } catch (e) {
-        setMsgError('Failed to send message. Please try again.');
-      }
-      setMsgLoading(false);
-    };
+  const [msgBooking, setMsgBooking] = React.useState(null);
   const [loadingIds, setLoadingIds] = React.useState([]);
+  const [filterTab, setFilterTab] = React.useState('all');
+
+  // Log when bookings change for debugging
+  React.useEffect(() => {
+    console.log('[BookingsDataGrid] Bookings updated:', bookings.map(b => ({
+      id: b._id,
+      status: b.status,
+      destination: b.destination
+    })));
+  }, [bookings]);
 
   const handleStatus = async (id, status) => {
     setLoadingIds((prev) => [...prev, id]);
     try {
       await api.patch(`/booking/status/${id}`, { status });
+      // Add a small delay to allow backend to process the change
+      await new Promise(res => setTimeout(res, 300));
       if (onStatusChange) onStatusChange();
     } catch (err) {
-      alert('Failed to update booking status');
+      alert('Failed to update booking status: ' + (err.response?.data?.message || err.message));
     }
     setLoadingIds((prev) => prev.filter((x) => x !== id));
   };
 
-  const columns = [
-    { field: 'tourist', headerName: 'Tourist', flex: 1, minWidth: 120 },
-    { field: 'tour', headerName: 'Tour', flex: 1, minWidth: 140 },
-    { field: 'dateRange', headerName: 'Date/Time', flex: 1, minWidth: 180 },
-    { field: 'amount', headerName: 'Amount', flex: 1, minWidth: 100, renderCell: (params) => <b>{`$${params.value}`}</b> },
-    { field: 'status', headerName: 'Status', flex: 1, minWidth: 120, renderCell: (params) => {
-      let color = 'warning', icon = null;
-      if (params.value === 'Accepted') { color = 'success'; icon = '✔️'; }
-      else if (params.value === 'Rejected') { color = 'error'; icon = '❌'; }
-      else if (params.value === 'Confirmed') { color = 'warning'; icon = '⏳'; }
-      else if (params.value === 'Pending') { color = 'default'; icon = '⏳'; }
-      return (
-        <Chip
-          label={<span style={{fontWeight:600,display:'flex',alignItems:'center',gap:4}}>{icon} {params.value}</span>}
-          color={color}
-          size="small"
-          sx={{ fontSize: 14, px: 1.5, py: 0.5, borderRadius: 2, boxShadow: '0 1px 4px #0001', letterSpacing:0.2 }}
-        />
-      );
-    } },
-    {
-      field: 'actions',
-      headerName: 'Actions',
-      flex: 1.5,
-      minWidth: 270,
-      sortable: false,
-      renderCell: (params) => {
-        const disabled = loadingIds.includes(params.row.id) || ['Accepted', 'Rejected'].includes(params.row.status);
-        const isLoading = loadingIds.includes(params.row.id);
-        const isCompleted = params.row.status === 'Confirmed' || params.row.status === 'Accepted';
-        return (
-          <Stack direction="row" spacing={1}>
-            <Button
-              variant="contained"
-              color="success"
-              size="small"
-              disabled={disabled}
-              sx={{ borderRadius: 3, boxShadow: '0 2px 8px #4caf5022', fontWeight: 600, minWidth: 80 }}
-              onClick={() => handleStatus(params.row.id, 'accepted')}
-              startIcon={isLoading ? <CircularProgress size={16} color="inherit" /> : null}
-            >
-              Accept
-            </Button>
-            <Button
-              variant="outlined"
-              color="error"
-              size="small"
-              disabled={disabled}
-              sx={{ borderRadius: 3, fontWeight: 600, minWidth: 80, borderWidth:2 }}
-              onClick={() => handleStatus(params.row.id, 'rejected')}
-              startIcon={isLoading ? <CircularProgress size={16} color="inherit" /> : null}
-            >
-              Reject
-            </Button>
-            <Button
-              variant="outlined"
-              color="primary"
-              size="small"
-              sx={{ borderRadius: 3, fontWeight: 600, minWidth: 70, borderWidth:2 }}
-              onClick={() => onChat && onChat(params.row.originalBooking)}
-            >
-              Chat
-            </Button>
-            {isCompleted && (
-              <Button
-                variant="contained"
-                color="info"
-                size="small"
-                sx={{ borderRadius: 3, fontWeight: 600, minWidth: 120, boxShadow: '0 2px 8px #0288d122' }}
-                onClick={() => handleOpenMsgDialog(params.row)}
-              >
-                Send Message
-              </Button>
-            )}
-          </Stack>
-        );
-      },
-    },
-  ];
+  const handleOpenMsgDialog = (booking) => {
+    setMsgBooking(booking);
+    setMsgText('');
+    setMsgDialogOpen(true);
+    setMsgError('');
+  };
 
-  // Map backend bookings to DataGrid rows
-  const rows = bookings.map((b, idx) => {
-    let dateRange = '';
-    if (b.startDateTime && b.endDateTime) {
-      const start = new Date(b.startDateTime);
-      const end = new Date(b.endDateTime);
-      const sameDay = start.toDateString() === end.toDateString();
-      if (sameDay) {
-        dateRange = `${start.toLocaleDateString()} ${start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - ${end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-      } else {
-        dateRange = `${start.toLocaleDateString()} ${start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - ${end.toLocaleDateString()} ${end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-      }
-    } else if (b.date) {
-      // Fallback for legacy bookings
-      const legacy = new Date(b.date);
-      dateRange = legacy.toLocaleDateString();
+  const handleSendMsg = async () => {
+    if (!msgText.trim()) {
+      setMsgError('Message cannot be empty.');
+      return;
     }
-    return {
-      id: b._id || idx,
-      tourist: b.touristId?.name || 'Unknown',
-      tour: b.destination || 'N/A',
-      dateRange,
-      amount: b.price || 0,
-      status: b.status ? (b.status.charAt(0).toUpperCase() + b.status.slice(1)) : 'Pending',
-      originalBooking: b,
-    };
-  });
+    setMsgLoading(true);
+    setMsgError('');
+    try {
+      console.log('[BookingsDataGrid] Sending notification:', {
+        bookingId: msgBooking._id,
+        message: msgText
+      });
+      
+      // Send notification to tourist (not chat message)
+      const response = await api.post('/notifications/guide/complete-tour', {
+        bookingId: msgBooking._id,
+        message: msgText
+      });
+      
+      console.log('[BookingsDataGrid] Notification sent successfully:', response.data);
+      
+      setMsgSuccess(true);
+      setMsgDialogOpen(false);
+      setMsgText('');
+      
+      console.log('[DEBUG] Notification sent successfully to tourist');
+    } catch (e) {
+      console.error('[BookingsDataGrid] Failed to send notification:', e);
+      setMsgError('Failed to send notification: ' + (e.response?.data?.error || e.message));
+    }
+    setMsgLoading(false);
+  };
+
+  // Filter bookings
+  const filteredBookings = filterTab === 'all' 
+    ? bookings 
+    : bookings.filter(b => b.status?.toLowerCase() === filterTab);
+
+  // Calculate counts for all status types
+  const counts = {
+    all: bookings.length,
+    pending: bookings.filter(b => b.status?.toLowerCase() === 'pending').length,
+    confirmed: bookings.filter(b => b.status?.toLowerCase() === 'confirmed').length,
+    completed: bookings.filter(b => b.status?.toLowerCase() === 'completed').length,
+    cancelled: bookings.filter(b => b.status?.toLowerCase() === 'cancelled').length,
+  };
+
   // Loading/empty state
   if (!bookings) {
     return (
-      <Box sx={{ height: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'background.paper', borderRadius: 4, boxShadow: 3, p: 2 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 320 }}>
         <CircularProgress size={40} color="primary" />
       </Box>
     );
   }
+
   if (bookings.length === 0) {
     return (
-      <Box sx={{ height: 320, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', bgcolor: 'background.paper', borderRadius: 4, boxShadow: 3, p: 2 }}>
-        <Typography variant="h6" color="text.secondary" sx={{ mb: 1 }}>No bookings found</Typography>
-        <Typography variant="body2" color="text.disabled">Bookings will appear here when available.</Typography>
+      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 320, p: 4, textAlign: 'center' }}>
+        <Typography variant="h5" fontWeight={700} sx={{ mb: 1, color: '#9ca3af' }}>
+          📭 No Bookings Yet
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+          When tourists book your tours, they'll appear here
+        </Typography>
       </Box>
     );
   }
+
   return (
     <>
-      <Box sx={{
-        height: 440,
-        width: '100%',
-        bgcolor: 'background.paper',
-        borderRadius: 5,
-        boxShadow: '0 4px 24px #0002',
-        p: 3,
-        border: '1.5px solid #e3e8f0',
-        transition: 'box-shadow 0.2s',
-      }}>
-        <DataGrid
-          rows={rows}
-          columns={columns}
-          pageSize={5}
-          rowsPerPageOptions={[5, 10, 25, 100]}
-          disableSelectionOnClick
+      {/* Filter Tabs */}
+      <Box sx={{ mb: 3, bgcolor: '#fff', borderRadius: 3, border: '1px solid #e5e7eb', p: 2 }}>
+        <Tabs
+          value={filterTab}
+          onChange={(e, val) => setFilterTab(val)}
           sx={{
-            borderRadius: 3,
-            fontSize: 15,
-            '& .MuiDataGrid-columnHeaders': { fontWeight: 700, fontSize: 17, bgcolor: '#f8fafc', borderRadius: 2 },
-            '& .MuiDataGrid-row': {
-              transition: 'background 0.2s',
-              '&:hover': { background: 'rgba(25, 118, 210, 0.07)', boxShadow: '0 2px 12px #1976d20a' },
-              borderRadius: 2,
-              mx: 0.5,
+            '& .MuiTab-root': {
+              textTransform: 'none',
+              fontWeight: 600,
+              fontSize: 14,
+              color: '#6b7280',
+              '&.Mui-selected': {
+                color: '#1976d2',
+              }
             },
-            '& .MuiDataGrid-cell': { py: 1.2, px: 1 },
-            '& .MuiDataGrid-footerContainer': { bgcolor: '#f8fafc', borderRadius: 2 },
+            '& .MuiTabs-indicator': {
+              bgcolor: '#1976d2',
+              height: 3
+            }
           }}
-        />
+        >
+          <Tab label={`All (${counts.all})`} value="all" />
+          <Tab label={`⏳ Pending (${counts.pending})`} value="pending" />
+          <Tab label={`⏳ Confirmed (${counts.confirmed})`} value="confirmed" />
+          <Tab label={`✓ Completed (${counts.completed})`} value="completed" />
+          <Tab label={`✕ Cancelled (${counts.cancelled})`} value="cancelled" />
+        </Tabs>
       </Box>
+
+      {/* Bookings Grid */}
+      <Grid container spacing={3}>
+        {filteredBookings.length === 0 ? (
+          <Grid item xs={12}>
+            <Box sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+              <Typography variant="body2">No bookings in this category yet</Typography>
+            </Box>
+          </Grid>
+        ) : (
+          filteredBookings.map((booking, idx) => (
+            <Grid item xs={12} md={6} lg={4} key={booking._id || idx}>
+              <BookingCard
+                booking={booking}
+                isLoading={loadingIds.includes(booking._id)}
+                onAccept={() => handleStatus(booking._id, 'accepted')}
+                onReject={() => handleStatus(booking._id, 'rejected')}
+                onChat={() => onChat && onChat(booking)}
+                onMessage={() => handleOpenMsgDialog(booking)}
+              />
+            </Grid>
+          ))
+        )}
+      </Grid>
+
       {/* Message Dialog */}
-      <Dialog open={msgDialogOpen} onClose={() => setMsgDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Send Message to Tourist</DialogTitle>
+      <Dialog open={msgDialogOpen} onClose={() => setMsgDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700, fontSize: 18 }}>
+          📧 Send Message
+        </DialogTitle>
         <DialogContent>
-          <Typography variant="subtitle2" sx={{ mb: 1, color: 'text.secondary' }}>
-            {msgTourist ? `To: ${msgTourist.tourist}` : ''}
+          <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary', fontWeight: 600 }}>
+            To: {msgBooking?.touristId?.name || 'Tourist'}
           </Typography>
           <TextField
             autoFocus
             multiline
-            minRows={3}
-            maxRows={6}
+            minRows={4}
+            maxRows={8}
             fullWidth
-            placeholder="Write your message (e.g. 'Thank you for choosing me as your guide! If you have any feedback or need help, feel free to reach out.')"
+            placeholder="Write your message..."
             value={msgText}
             onChange={e => setMsgText(e.target.value)}
             disabled={msgLoading}
@@ -232,17 +438,25 @@ export default function BookingsDataGrid({ bookings = [], onStatusChange, onChat
             sx={{ mt: 1 }}
           />
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setMsgDialogOpen(false)} disabled={msgLoading}>Cancel</Button>
-          <Button onClick={handleSendMsg} variant="contained" color="primary" disabled={msgLoading} sx={{ minWidth: 100 }}>
-            {msgLoading ? <CircularProgress size={18} color="inherit" /> : 'Send'}
+        <DialogActions sx={{ p: 2, gap: 1 }}>
+          <Button onClick={() => setMsgDialogOpen(false)} disabled={msgLoading}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleSendMsg}
+            variant="contained"
+            disabled={msgLoading}
+            sx={{ minWidth: 100 }}
+          >
+            {msgLoading ? <CircularProgress size={18} color="inherit" /> : '📧 Send'}
           </Button>
         </DialogActions>
       </Dialog>
+
       {/* Success Snackbar */}
       <Snackbar open={msgSuccess} autoHideDuration={3000} onClose={() => setMsgSuccess(false)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert onClose={() => setMsgSuccess(false)} severity="success" variant="filled" sx={{ fontWeight: 600 }}>
-          Message sent to tourist successfully!
+          ✅ Message sent successfully!
         </Alert>
       </Snackbar>
     </>

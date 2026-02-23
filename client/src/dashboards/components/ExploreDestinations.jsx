@@ -1,23 +1,33 @@
 import React, { useState, useEffect } from 'react';
 import Box from '@mui/material/Box';
-// Remove MUI Grid, use CSS grid for more control
 import Typography from '@mui/material/Typography';
 import TextField from '@mui/material/TextField';
 import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
-import Card from '@mui/material/Card';
-import CardContent from '@mui/material/CardContent';
-import CardMedia from '@mui/material/CardMedia';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import Rating from '@mui/material/Rating';
+import Chip from '@mui/material/Chip';
+import Stack from '@mui/material/Stack';
+import Paper from '@mui/material/Paper';
+import IconButton from '@mui/material/IconButton';
+import Divider from '@mui/material/Divider';
+import GridViewIcon from '@mui/icons-material/GridView';
+import ListIcon from '@mui/icons-material/List';
+import LocationOnIcon from '@mui/icons-material/LocationOn';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import AttractionsIcon from '@mui/icons-material/Attractions';
+import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
+import FavoriteIcon from '@mui/icons-material/Favorite';
+import ShareIcon from '@mui/icons-material/Share';
+import { motion } from 'framer-motion';
+import PremiumDestinationMap from './PremiumDestinationMap';
+import DestinationGallery from './DestinationGallery';
+import OptimizedDestinationCard from './OptimizedDestinationCard';
 
-
-// Fetch destinations from backend
-
-const categories = ['All', 'Island', 'Mountain', 'City', 'Heritage'];
+const categories = ['All', 'Island', 'Mountain', 'City', 'Heritage', 'Beach', 'Temple', 'Fort'];
 const filters = [
   'All',
   'Landmark',
@@ -49,43 +59,68 @@ function getDistanceFromLatLonInKm(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
-
-// Placeholder for map (remove map to avoid white screen if map fails)
-function DestinationMap({ destinations, center, zoom }) {
-  return (
-    <Box sx={{ height: 300, width: '100%', bgcolor: '#f5f5f5', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 2, border: '1px solid #eee' }}>
-      <Typography color="text.secondary">[Map preview unavailable]</Typography>
-    </Box>
-  );
-}
-
 export default function ExploreDestinations() {
   const [search, setSearch] = useState('');
   const [pendingSearch, setPendingSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [filter, setFilter] = useState('All');
   const [rating, setRating] = useState(0);
-  const [distance, setDistance] = useState(0); // 0 means no filter
+  const [distance, setDistance] = useState(0);
   const [userLocation, setUserLocation] = useState(null);
   const [selected, setSelected] = useState(null);
   const [destinations, setDestinations] = useState([]);
   const [crawledDestinations, setCrawledDestinations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'list'
+  const [favorites, setFavorites] = useState(JSON.parse(localStorage.getItem('favorites') || '[]'));
+  const [isSearchResult, setIsSearchResult] = useState(false); // Track if showing search results
 
   useEffect(() => {
     setLoading(true);
     setError('');
+    
+    // Try to load from database first
     fetch('http://localhost:3001/api/destination/destinations')
       .then(res => res.json())
       .then(data => {
-        setDestinations(data);
+        if (data && data.length > 0) {
+          setDestinations(data);
+        } else {
+          // Fallback to popular destinations
+          return fetch('http://localhost:3001/api/opentripmap/popular')
+            .then(res => res.json())
+            .then(popData => {
+              setDestinations(popData);
+            });
+        }
         setLoading(false);
       })
       .catch(err => {
-        setError('Failed to load destinations.');
-        setLoading(false);
+        console.log('DB load failed, trying popular destinations fallback...', err);
+        // Ultimate fallback - load popular destinations
+        fetch('http://localhost:3001/api/opentripmap/popular')
+          .then(res => res.json())
+          .then(popData => {
+            setDestinations(popData);
+            setLoading(false);
+          })
+          .catch(popErr => {
+            console.error('All fallbacks failed:', popErr);
+            setError('⚠️ Could not load destinations. Try using the Search feature to look for specific cities.');
+            setLoading(false);
+          });
       });
+  }, []);
+
+  // Get user location for distance filter
+  React.useEffect(() => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        pos => setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => setUserLocation(null)
+      );
+    }
   }, []);
 
   // Search-triggered web crawling
@@ -93,14 +128,13 @@ export default function ExploreDestinations() {
     setLoading(true);
     setError('');
     setSearch(pendingSearch);
+    setIsSearchResult(true); // Mark that we're showing search results
     try {
-      // Fetch from OpenTripMap
       const res = await fetch(`http://localhost:3001/api/opentripmap/search?query=${encodeURIComponent(pendingSearch)}&limit=12`);
       const data = await res.json();
       let places = [];
       if (data.features) {
         places = data.features.map(f => {
-          // Wikipedia fallback
           if (f.properties.kinds === 'Wikipedia') {
             return {
               xid: null,
@@ -123,26 +157,25 @@ export default function ExploreDestinations() {
           };
         });
       }
+      console.log('✅ Search completed, found', places.length, 'results');
       setDestinations(places);
       setLoading(false);
     } catch (err) {
-      setError('Failed to load OpenTripMap destinations.');
+      console.error('❌ Search error:', err);
+      setError('Failed to load destinations.');
       setLoading(false);
     }
   };
 
-  // Get user location for distance filter
-  React.useEffect(() => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        pos => setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => setUserLocation(null)
-      );
-    }
-  }, []);
-
-  // Filter logic for DB destinations
+  // Filter logic - when showing search results, be more lenient
   const filteredDB = destinations.filter(dest => {
+    // When showing search results, just show all of them (already filtered by location on backend)
+    if (isSearchResult) {
+      console.log('🎯 Showing search result:', dest.name);
+      return true;
+    }
+    
+    // For browsed destinations, apply full filtering
     const matchesCategory = category === 'All' || (dest.category || dest.details?.kinds || '').toLowerCase().includes(category.toLowerCase());
     const matchesFilter = filter === 'All' || (dest.details?.kinds || dest.category || '').toLowerCase().includes(filter.toLowerCase()) || (dest.details?.tags || []).map(t => t.toLowerCase()).includes(filter.toLowerCase());
     const matchesRating = (dest.rating || 0) >= rating;
@@ -158,7 +191,6 @@ export default function ExploreDestinations() {
     return matchesCategory && matchesFilter && matchesRating && matchesSearch && matchesDistance;
   });
 
-  // Filter logic for crawled destinations
   const filteredCrawled = crawledDestinations.filter(dest => {
     const matchesCategory = category === 'All' || (dest.category || '').toLowerCase().includes(category.toLowerCase());
     const matchesFilter = filter === 'All' || (dest.details?.kinds || dest.category || '').toLowerCase().includes(filter.toLowerCase()) || (dest.details?.tags || []).map(t => t.toLowerCase()).includes(filter.toLowerCase());
@@ -171,211 +203,597 @@ export default function ExploreDestinations() {
     return matchesCategory && matchesFilter && matchesRating && matchesDistance;
   });
 
-  // Merge both
   const filtered = [...filteredDB, ...filteredCrawled];
+
+  const toggleFavorite = (dest) => {
+    const destId = dest.xid || dest.name;
+    const newFavorites = favorites.includes(destId)
+      ? favorites.filter(f => f !== destId)
+      : [...favorites, destId];
+    setFavorites(newFavorites);
+    localStorage.setItem('favorites', JSON.stringify(newFavorites));
+  };
+
+  const isFavorite = (dest) => {
+    return favorites.includes(dest.xid || dest.name);
+  };
 
   if (loading) {
     return (
-      <Box minHeight="40vh" display="flex" alignItems="center" justifyContent="center">
-        <Typography variant="h6">Loading destinations...</Typography>
+      <Box minHeight="60vh" display="flex" alignItems="center" justifyContent="center">
+        <motion.div
+          animate={{ rotate: 360 }}
+          transition={{ duration: 2, repeat: Infinity }}
+        >
+          <Box
+            sx={{
+              width: 60,
+              height: 60,
+              borderRadius: '50%',
+              border: '4px solid #f0f0f0',
+              borderTop: '4px solid #4F8A8B',
+            }}
+          />
+        </motion.div>
       </Box>
     );
   }
+
   if (error) {
     return (
-      <Box minHeight="40vh" display="flex" alignItems="center" justifyContent="center">
-        <Typography color="error">{error}</Typography>
+      <Box minHeight="60vh" display="flex" alignItems="center" justifyContent="center">
+        <Paper
+          elevation={3}
+          sx={{
+            p: 4,
+            textAlign: 'center',
+            borderRadius: 4,
+            border: '2px solid #FFD700',
+          }}
+        >
+          <Typography variant="h6" color="error" mb={2}>
+            ⚠️ {error}
+          </Typography>
+          <Button
+            variant="contained"
+            onClick={() => window.location.reload()}
+            sx={{
+              background: 'linear-gradient(135deg, #4F8A8B 0%, #2d5a5b 100%)',
+            }}
+          >
+            Retry
+          </Button>
+        </Paper>
       </Box>
     );
   }
+
   return (
-    <Box>
-      <Typography variant="h4" fontWeight={700} mb={3} sx={{ fontFamily: 'serif', letterSpacing: '-1px' }}>Explore the Destination</Typography>
-      <Box
-        sx={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: 2,
-          mb: 4,
-          p: 3,
-          borderRadius: 4,
-          boxShadow: '0 2px 16px 0 rgba(60,72,88,0.08)',
-          bgcolor: '#fff',
-          maxWidth: '1200px',
-          margin: '0 auto',
-        }}
+    <Box sx={{ width: '100%', minHeight: '100vh', background: 'linear-gradient(135deg, #F8FAFB 0%, #f0f4f5 100%)', pb: 6 }}>
+      {/* Hero Banner */}
+      <motion.div
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6 }}
       >
-        <TextField
-          label="Search destinations..."
-          value={pendingSearch}
-          onChange={e => setPendingSearch(e.target.value)}
-          InputProps={{
-            startAdornment: <InputAdornment position="start"><span role="img" aria-label="search">🔍</span></InputAdornment>,
-            sx: { borderRadius: 3, bgcolor: '#f7f7f7' }
-          }}
-          sx={{ minWidth: 220, flex: 1 }}
-        />
-        <TextField
-          select
-          label="Category"
-          value={category}
-          onChange={e => setCategory(e.target.value)}
-          sx={{ minWidth: 140, flex: 1, background: '#f7f7f7', borderRadius: 3 }}
-        >
-          {categories.map(cat => <MenuItem key={cat} value={cat}>{cat}</MenuItem>)}
-        </TextField>
-        <TextField
-          select
-          label="Filter"
-          value={filter}
-          onChange={e => setFilter(e.target.value)}
-          sx={{ minWidth: 140, flex: 1, background: '#f7f7f7', borderRadius: 3 }}
-        >
-          {filters.map(f => <MenuItem key={f} value={f}>{f}</MenuItem>)}
-        </TextField>
-        <TextField
-          label="Min Rating"
-          type="number"
-          value={rating}
-          onChange={e => setRating(Number(e.target.value))}
-          inputProps={{ min: 0, max: 5, step: 0.1 }}
-          sx={{ minWidth: 120, flex: 1, background: '#f7f7f7', borderRadius: 3 }}
-        />
-        <TextField
-          label="Max Distance (km)"
-          type="number"
-          value={distance}
-          onChange={e => setDistance(Number(e.target.value))}
-          inputProps={{ min: 0, step: 1 }}
-          sx={{ minWidth: 170, flex: 1, background: '#f7f7f7', borderRadius: 3 }}
-          disabled={!userLocation}
-          helperText={!userLocation ? 'Enable location for distance filter' : ''}
-        />
-        <Button
-          variant="contained"
-          color="success"
-          onClick={handleSearch}
+        <Box
           sx={{
-            minWidth: 120,
-            px: 4,
-            py: 1.5,
-            fontWeight: 700,
-            fontSize: 18,
-            borderRadius: 3,
-            boxShadow: '0 2px 8px 0 rgba(60,72,88,0.10)',
-            textTransform: 'none',
-            letterSpacing: 0,
-            bgcolor: '#3b7f6a',
-            '&:hover': { bgcolor: '#25614a' },
+            background: 'linear-gradient(135deg, #4F8A8B 0%, #2d5a5b 100%)',
+            color: 'white',
+            p: { xs: 3, md: 5 },
+            mb: 4,
+            borderRadius: '20px',
+            boxShadow: '0 12px 40px rgba(79, 138, 139, 0.25)',
+            textAlign: 'center',
           }}
         >
-          Search
-        </Button>
-      </Box>
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: {
-            xs: '1fr',
-            sm: '1fr 1fr',
-            md: '1fr 1fr 1fr'
-          },
-          gap: 4,
-          width: '100%',
-          maxWidth: '1200px',
-          margin: '0 auto',
-          mb: 4,
-        }}
-      >
+          <Typography variant="h3" sx={{ fontWeight: 800, mb: 1, letterSpacing: '-1px' }}>
+            🌍 Discover Amazing Destinations
+          </Typography>
+          <Typography variant="h6" sx={{ fontWeight: 300, opacity: 0.95 }}>
+            Explore {filtered.length} incredible places around the world
+          </Typography>
+        </Box>
+      </motion.div>
+
+      <Box sx={{ maxWidth: 1400, mx: 'auto', px: { xs: 2, sm: 3, md: 4 } }}>
+        {/* Premium Filter Section */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.1 }}
+        >
+          <Paper
+            elevation={0}
+            sx={{
+              p: { xs: 2.5, md: 3.5 },
+              mb: 4,
+              borderRadius: '16px',
+              background: 'white',
+              boxShadow: '0 4px 20px rgba(79, 138, 139, 0.08)',
+              border: '1px solid rgba(79, 138, 139, 0.1)',
+            }}
+          >
+            <Stack spacing={2.5}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="center">
+                <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#1a1a1a', minWidth: 100 }}>
+                  🔍 Find Destinations
+                </Typography>
+                <TextField
+                  placeholder="Search by name, city, or country..."
+                  value={pendingSearch}
+                  onChange={e => setPendingSearch(e.target.value)}
+                  onKeyPress={e => e.key === 'Enter' && handleSearch()}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <span style={{ fontSize: '18px' }}>🔍</span>
+                      </InputAdornment>
+                    ),
+                  }}
+                  sx={{
+                    flex: 1,
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: '10px',
+                      backgroundColor: '#f8f9fa',
+                      transition: 'all 0.3s ease',
+                      '&:hover': {
+                        backgroundColor: '#f0f2f5',
+                      },
+                      '&.Mui-focused': {
+                        backgroundColor: '#fff',
+                        boxShadow: '0 0 0 3px rgba(79, 138, 139, 0.1)',
+                      },
+                    },
+                  }}
+                />
+              </Stack>
+
+              <Divider />
+
+              {/* Filters Row */}
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'stretch', sm: 'center' }}>
+                <TextField
+                  select
+                  label="Category"
+                  value={category}
+                  onChange={e => setCategory(e.target.value)}
+                  sx={{ minWidth: 140, flex: 1 }}
+                >
+                  {categories.map(cat => (
+                    <MenuItem key={cat} value={cat}>
+                      {cat}
+                    </MenuItem>
+                  ))}
+                </TextField>
+
+                <TextField
+                  select
+                  label="Filter Type"
+                  value={filter}
+                  onChange={e => setFilter(e.target.value)}
+                  sx={{ minWidth: 140, flex: 1 }}
+                >
+                  {filters.map(f => (
+                    <MenuItem key={f} value={f}>
+                      {f}
+                    </MenuItem>
+                  ))}
+                </TextField>
+
+                <TextField
+                  label="Min Rating"
+                  type="number"
+                  value={rating}
+                  onChange={e => setRating(Number(e.target.value))}
+                  inputProps={{ min: 0, max: 5, step: 0.1 }}
+                  sx={{ minWidth: 130, flex: 1 }}
+                />
+
+                <TextField
+                  label="Max Distance (km)"
+                  type="number"
+                  value={distance}
+                  onChange={e => setDistance(Number(e.target.value))}
+                  inputProps={{ min: 0, step: 1 }}
+                  disabled={!userLocation}
+                  helperText={!userLocation ? 'Enable location' : ''}
+                  sx={{ minWidth: 160, flex: 1 }}
+                />
+
+                <Button
+                  variant="contained"
+                  onClick={handleSearch}
+                  sx={{
+                    background: 'linear-gradient(135deg, #4F8A8B 0%, #2d5a5b 100%)',
+                    px: 4,
+                    py: 1.5,
+                    fontWeight: 700,
+                    borderRadius: '10px',
+                    boxShadow: '0 4px 12px rgba(79, 138, 139, 0.25)',
+                    textTransform: 'none',
+                    '&:hover': {
+                      boxShadow: '0 6px 20px rgba(79, 138, 139, 0.35)',
+                      transform: 'translateY(-2px)',
+                    },
+                    transition: 'all 0.3s ease',
+                  }}
+                >
+                  Search
+                </Button>
+
+                {isSearchResult && (
+                  <Button
+                    variant="outlined"
+                    onClick={() => {
+                      setIsSearchResult(false);
+                      setPendingSearch('');
+                      setSearch('');
+                    }}
+                    sx={{
+                      borderColor: '#4F8A8B',
+                      color: '#4F8A8B',
+                      px: 3,
+                      py: 1.5,
+                      fontWeight: 700,
+                      borderRadius: '10px',
+                      textTransform: 'none',
+                      '&:hover': {
+                        backgroundColor: 'rgba(79, 138, 139, 0.05)',
+                      },
+                      transition: 'all 0.3s ease',
+                    }}
+                  >
+                    ✕ Clear Search
+                  </Button>
+                )}
+              </Stack>
+
+              {/* View Mode Toggle */}
+              <Stack direction="row" spacing={1} justifyContent="flex-end">
+                <IconButton
+                  onClick={() => setViewMode('grid')}
+                  sx={{
+                    backgroundColor: viewMode === 'grid' ? 'rgba(79, 138, 139, 0.1)' : 'transparent',
+                    color: viewMode === 'grid' ? '#4F8A8B' : '#999',
+                  }}
+                >
+                  <GridViewIcon />
+                </IconButton>
+                <IconButton
+                  onClick={() => setViewMode('list')}
+                  sx={{
+                    backgroundColor: viewMode === 'list' ? 'rgba(79, 138, 139, 0.1)' : 'transparent',
+                    color: viewMode === 'list' ? '#4F8A8B' : '#999',
+                  }}
+                >
+                  <ListIcon />
+                </IconButton>
+              </Stack>
+            </Stack>
+          </Paper>
+        </motion.div>
+
+        {/* Destinations Grid */}
         {filtered.length === 0 ? (
-          <Box width="100%" textAlign="center" py={6} gridColumn="1/-1">
-            <Typography>No destinations found.</Typography>
-          </Box>
-        ) : filtered.map(dest => (
-          <Box key={dest.xid || dest.name} sx={{ width: '100%', minWidth: 0 }}>
-            <Card
-              onClick={async () => {
-                // Fetch details only when clicked
-                if (dest.xid) {
-                  try {
-                    const detailRes = await fetch(`http://localhost:3001/api/opentripmap/place/${dest.xid}`);
-                    const detail = await detailRes.json();
-                    setSelected({
-                      ...dest,
-                      description: detail.wikipedia_extract || detail.info?.descr || '',
-                      image: detail.preview?.source || '/fallback-destination.jpg',
-                      city: detail.address?.city || '',
-                      country: detail.address?.country || '',
-                      rating: detail.rate || 0,
-                      details: detail.kinds || '',
-                    });
-                  } catch {
-                    setSelected(dest);
-                  }
-                } else {
-                  setSelected(dest);
-                }
-              }}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+          >
+            <Paper
+              elevation={0}
               sx={{
-                cursor: 'pointer',
-                height: 370,
-                display: 'flex',
-                flexDirection: 'column',
-                borderRadius: 4,
-                boxShadow: '0 4px 24px 0 rgba(60,72,88,0.10)',
-                transition: 'transform 0.18s, box-shadow 0.18s',
-                '&:hover': {
-                  transform: 'translateY(-6px) scale(1.03)',
-                  boxShadow: '0 8px 32px 0 rgba(60,72,88,0.18)',
-                },
-                overflow: 'hidden',
-                bgcolor: '#fff',
+                p: 6,
+                textAlign: 'center',
+                borderRadius: '16px',
+                background: 'white',
+                border: '2px dashed rgba(79, 138, 139, 0.2)',
               }}
             >
-              <Box sx={{ width: '100%', height: 170, overflow: 'hidden', bgcolor: '#f3f3f3', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <img
-                  src={dest.image || '/fallback-destination.jpg'}
-                  alt={dest.name}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', minHeight: 170, minWidth: '100%' }}
-                  onError={e => { e.target.onerror = null; e.target.src = '/fallback-destination.jpg'; }}
-                />
-              </Box>
-              <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', p: 2 }}>
-                <Typography variant="h6" fontWeight={700} mb={0.5} sx={{ fontFamily: 'serif' }}>{dest.name}</Typography>
-                <Typography variant="body2" color="text.secondary" mb={0.5} sx={{ fontSize: 14 }}>
-                  {(dest.category || '').split(',').join(', ')}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" mb={1} sx={{ fontSize: 13, minHeight: 36, maxHeight: 36, overflow: 'hidden', textOverflow: 'ellipsis' }}>{dest.description}</Typography>
-              </CardContent>
-            </Card>
+              <Typography variant="h6" color="#6B7280" mb={1}>
+                🔍 No destinations found
+              </Typography>
+              <Typography variant="body2" color="#999">
+                Try adjusting your filters or search terms
+              </Typography>
+            </Paper>
+          </motion.div>
+        ) : (
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 
+                viewMode === 'grid' 
+                  ? { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: 'repeat(4, 1fr)' }
+                  : '1fr',
+              gap: 3,
+              mb: 5,
+            }}
+          >
+            {filtered.map((dest) => (
+              <OptimizedDestinationCard
+                key={dest.xid || dest.name}
+                dest={dest}
+                viewMode={viewMode}
+                isFavorite={isFavorite}
+                onFavoriteClick={toggleFavorite}
+                onCardClick={async () => {
+                  if (dest.xid) {
+                    try {
+                      const detailRes = await fetch(`http://localhost:3001/api/opentripmap/place/${dest.xid}`);
+                      const detail = await detailRes.json();
+                      setSelected({
+                        ...dest,
+                        description: detail.wikipedia_extract || detail.info?.descr || '',
+                        image: detail.preview?.source || '/fallback-destination.jpg',
+                        city: detail.address?.city || '',
+                        country: detail.address?.country || '',
+                        rating: detail.rate || 0,
+                        details: detail.kinds || '',
+                      });
+                    } catch {
+                      setSelected(dest);
+                    }
+                  } else {
+                    setSelected(dest);
+                  }
+                }}
+              />
+            ))}
           </Box>
-        ))}
+        )}
+
+        {/* Interactive Map Section */}
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.2 }}
+        >
+          <Box
+            sx={{
+              mt: 5,
+              mb: 4,
+            }}
+          >
+            <Typography variant="h5" sx={{ fontWeight: 700, mb: 2, color: '#1a1a1a' }}>
+              📍 Explore on Map
+            </Typography>
+            <PremiumDestinationMap
+              destinations={filtered}
+              center={{ lat: 36.3932, lng: 25.4615 }}
+              zoom={2}
+              onMarkerClick={dest => {
+                setSelected(dest);
+              }}
+            />
+          </Box>
+        </motion.div>
       </Box>
-      <Box mt={4}>
-        <DestinationMap destinations={filtered} center={{ lat: 36.3932, lng: 25.4615 }} zoom={2} />
-      </Box>
-      <Dialog open={!!selected} onClose={() => setSelected(null)} maxWidth="md" fullWidth>
+
+      {/* Detail Modal */}
+      <Dialog
+        open={!!selected}
+        onClose={() => setSelected(null)}
+        maxWidth="md"
+        fullWidth
+        slotProps={{
+          paper: {
+            sx: {
+              borderRadius: '16px',
+              background: 'white',
+            },
+          },
+        }}
+      >
         {selected && (
           <>
-            <DialogTitle>{selected.name} - Details</DialogTitle>
-            <DialogContent>
-              <img src={selected.image} alt={selected.name} style={{ width: '100%', borderRadius: 8, marginBottom: 16 }} />
-              <Typography variant="h6">Category: {selected.details?.kinds || selected.category || ''}</Typography>
-              <Typography variant="body1" mt={1}>{selected.description}</Typography>
-              <Typography variant="body2" mt={2}><b>Location:</b> {selected.city || selected.location || ''} {selected.country ? '• ' + selected.country : ''}</Typography>
-              <Typography variant="body2" mt={2}><b>History:</b> {selected.history || ''}</Typography>
-              <Typography variant="body2" mt={2}><b>Visiting Hours:</b> {selected.visitingHours || ''}</Typography>
-              <Typography variant="body2" mt={2}><b>Ticket Info:</b> {selected.ticketInfo || ''}</Typography>
-              {selected.nearby && (
-                <>
-                  <Typography variant="body2" mt={2}><b>Nearby Hotels:</b> {selected.nearby.hotels.join(', ')}</Typography>
-                  <Typography variant="body2" mt={2}><b>Nearby Food:</b> {selected.nearby.food.join(', ')}</Typography>
-                  <Typography variant="body2" mt={2}><b>Nearby Hospitals:</b> {selected.nearby.hospitals.join(', ')}</Typography>
-                </>
+            <DialogTitle
+              sx={{
+                background: 'linear-gradient(135deg, #4F8A8B 0%, #2d5a5b 100%)',
+                color: 'white',
+                fontWeight: 700,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                p: 3,
+              }}
+            >
+              <Typography variant="h6" sx={{ fontWeight: 700, color: 'white' }}>
+                {selected.name}
+              </Typography>
+              <Stack direction="row" spacing={1}>
+                <IconButton
+                  size="small"
+                  onClick={() => toggleFavorite(selected)}
+                  sx={{ color: 'white' }}
+                >
+                  {isFavorite(selected) ? <FavoriteIcon /> : <FavoriteBorderIcon />}
+                </IconButton>
+                <IconButton
+                  size="small"
+                  onClick={() => {
+                    navigator.share?.({
+                      title: selected.name,
+                      text: selected.description,
+                    });
+                  }}
+                  sx={{ color: 'white' }}
+                >
+                  <ShareIcon />
+                </IconButton>
+              </Stack>
+            </DialogTitle>
+
+            <DialogContent sx={{ p: 3 }}>
+              {/* Gallery */}
+              <DestinationGallery
+                images={[selected.image || '/fallback-destination.jpg']}
+                title={selected.name}
+              />
+
+              {/* Location Info */}
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 2.5,
+                  mb: 3,
+                  borderRadius: '12px',
+                  background: 'linear-gradient(135deg, rgba(79, 138, 139, 0.05) 0%, rgba(249, 237, 105, 0.05) 100%)',
+                  border: '1px solid rgba(79, 138, 139, 0.1)',
+                }}
+              >
+                <Stack spacing={2}>
+                  <Stack direction="row" spacing={2} alignItems="flex-start">
+                    <LocationOnIcon sx={{ color: '#4F8A8B', mt: 0.5 }} />
+                    <Box>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#1a1a1a' }}>
+                        Location
+                      </Typography>
+                      <Typography variant="body2" color="#6B7280">
+                        {[selected.city, selected.country].filter(Boolean).join(', ')} 
+                        {selected.lat && selected.lon && ` (${selected.lat.toFixed(2)}, ${selected.lon.toFixed(2)})`}
+                      </Typography>
+                    </Box>
+                  </Stack>
+
+                  {selected.rating && (
+                    <Stack direction="row" spacing={2} alignItems="flex-start">
+                      <AttractionsIcon sx={{ color: '#F9ED69', mt: 0.5 }} />
+                      <Box>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#1a1a1a' }}>
+                          Rating
+                        </Typography>
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <Rating
+                            value={selected.rating / 2}
+                            readOnly
+                            sx={{ color: '#F9ED69' }}
+                          />
+                          <Typography variant="body2" sx={{ fontWeight: 600, color: '#1a1a1a' }}>
+                            {selected.rating.toFixed(1)} / 10
+                          </Typography>
+                        </Stack>
+                      </Box>
+                    </Stack>
+                  )}
+                </Stack>
+              </Paper>
+
+              {/* Category & Description */}
+              {(selected.details || selected.category) && (
+                <Box mb={3}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5, color: '#1a1a1a' }}>
+                    Category
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
+                    {(selected.details?.kinds || selected.category || '')
+                      .split(',')
+                      .slice(0, 5)
+                      .map((cat, i) => (
+                        <Chip
+                          key={i}
+                          label={cat.trim()}
+                          variant="outlined"
+                          sx={{
+                            borderColor: '#4F8A8B',
+                            color: '#4F8A8B',
+                            fontWeight: 600,
+                          }}
+                        />
+                      ))}
+                  </Box>
+                </Box>
               )}
-              <Box mt={3}>
-                <DestinationMap destinations={[selected]} center={{ lat: selected.lat, lng: selected.lon }} zoom={12} />
+
+              <Divider sx={{ my: 2 }} />
+
+              {/* Description */}
+              {selected.description && (
+                <Box mb={3}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1, color: '#1a1a1a' }}>
+                    About This Place
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: '#4B5563', lineHeight: 1.8 }}>
+                    {selected.description}
+                  </Typography>
+                </Box>
+              )}
+
+              {/* Additional Info */}
+              {(selected.history || selected.visitingHours || selected.ticketInfo) && (
+                <Paper
+                  elevation={0}
+                  sx={{
+                    p: 2.5,
+                    borderRadius: '12px',
+                    background: '#f8f9fa',
+                    border: '1px solid rgba(79, 138, 139, 0.1)',
+                  }}
+                >
+                  {selected.history && (
+                    <Box mb={2}>
+                      <Typography variant="caption" sx={{ fontWeight: 700, color: '#4F8A8B' }}>
+                        HISTORY
+                      </Typography>
+                      <Typography variant="body2" sx={{ color: '#6B7280', mt: 0.5 }}>
+                        {selected.history}
+                      </Typography>
+                    </Box>
+                  )}
+                  {selected.visitingHours && (
+                    <Box mb={2}>
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <AccessTimeIcon sx={{ fontSize: 16, color: '#4F8A8B' }} />
+                        <Typography variant="caption" sx={{ fontWeight: 700, color: '#4F8A8B' }}>
+                          VISITING HOURS
+                        </Typography>
+                      </Stack>
+                      <Typography variant="body2" sx={{ color: '#6B7280', mt: 0.5 }}>
+                        {selected.visitingHours}
+                      </Typography>
+                    </Box>
+                  )}
+                  {selected.ticketInfo && (
+                    <Box>
+                      <Typography variant="caption" sx={{ fontWeight: 700, color: '#4F8A8B' }}>
+                        TICKET INFO
+                      </Typography>
+                      <Typography variant="body2" sx={{ color: '#6B7280', mt: 0.5 }}>
+                        {selected.ticketInfo}
+                      </Typography>
+                    </Box>
+                  )}
+                </Paper>
+              )}
+
+              {/* Map in Modal */}
+              {selected.lat && selected.lon && (
+                <Box mt={3}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5, color: '#1a1a1a' }}>
+                    Location Map
+                  </Typography>
+                  <PremiumDestinationMap
+                    destinations={[selected]}
+                    center={{ lat: selected.lat, lng: selected.lon }}
+                    zoom={13}
+                  />
+                </Box>
+              )}
+
+              <Box mt={3} sx={{ display: 'flex', gap: 2 }}>
+                <Button
+                  variant="contained"
+                  fullWidth
+                  onClick={() => setSelected(null)}
+                  sx={{
+                    background: 'linear-gradient(135deg, #4F8A8B 0%, #2d5a5b 100%)',
+                    py: 1.5,
+                    textTransform: 'none',
+                    fontWeight: 600,
+                  }}
+                >
+                  Close
+                </Button>
               </Box>
             </DialogContent>
           </>

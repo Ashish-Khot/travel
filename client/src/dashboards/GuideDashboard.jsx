@@ -1,19 +1,336 @@
-// Placeholder for EarningsPage
-function EarningsPage() {
+// Real Earnings Page with Charts
+function EarningsPage({ bookings }) {
+  const [loading, setLoading] = React.useState(false);
+  
+  // Calculate earnings metrics
+  const totalEarnings = bookings
+    .filter(b => b.status === 'confirmed' || b.status === 'completed')
+    .reduce((sum, b) => sum + (b.price || 0), 0);
+  
+  const thisMonth = bookings.filter(b => {
+    const bookingMonth = new Date(b.startDateTime).getMonth();
+    const currentMonth = new Date().getMonth();
+    return bookingMonth === currentMonth && (b.status === 'confirmed' || b.status === 'completed');
+  }).reduce((sum, b) => sum + (b.price || 0), 0);
+  
+  const pendingPayments = bookings
+    .filter(b => b.status === 'pending' || b.status === 'confirmed')
+    .reduce((sum, b) => sum + (b.price || 0), 0);
+  
+  const completedBookings = bookings.filter(b => b.status === 'completed').length;
+  
+  // Earnings by tour (destination)
+  const earningsByDest = {};
+  bookings
+    .filter(b => b.status === 'confirmed' || b.status === 'completed')
+    .forEach(b => {
+      const dest = b.destination || 'Other';
+      earningsByDest[dest] = (earningsByDest[dest] || 0) + (b.price || 0);
+    });
+  
+  // Daily earnings for last 7 days
+  const dailyEarnings = {};
+  for (let i = 6; i >= 0; i--) {
+    const date = new Date();
+    date.setDate(date.getDate() - i);
+    const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    dailyEarnings[dateStr] = 0;
+  }
+  
+  bookings
+    .filter(b => b.status === 'confirmed' || b.status === 'completed')
+    .forEach(b => {
+      const date = new Date(b.startDateTime);
+      const today = new Date();
+      const daysDiff = Math.floor((today - date) / (1000 * 60 * 60 * 24));
+      if (daysDiff <= 6 && daysDiff >= 0) {
+        const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        dailyEarnings[dateStr] = (dailyEarnings[dateStr] || 0) + (b.price || 0);
+      }
+    });
+
   return (
-    <Box sx={{ p: 2, bgcolor: '#fff', borderRadius: 2, boxShadow: 1 }}>
-      <Typography variant="h6">EarningsPage Placeholder</Typography>
-      <Typography variant="body2">This is where earnings data will appear.</Typography>
+    <Box>
+      <Typography variant="h5" fontWeight={700} mb={3}>💰 Earnings & Revenue</Typography>
+      
+      {/* Key Metrics */}
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' }, mb: 4 }}>
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+          <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>TOTAL EARNINGS</Typography>
+          <Typography variant="h4" fontWeight={800} sx={{ color: '#1976d2' }}>${totalEarnings.toFixed(2)}</Typography>
+          <Typography variant="caption" color="success.main" sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
+            📈 {completedBookings} completed tours
+          </Typography>
+        </Box>
+        
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+          <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>THIS MONTH</Typography>
+          <Typography variant="h4" fontWeight={800} sx={{ color: '#10b981' }}>${thisMonth.toFixed(2)}</Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
+            📅 {bookings.filter(b => new Date(b.startDateTime).getMonth() === new Date().getMonth()).length} bookings
+          </Typography>
+        </Box>
+        
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+          <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>PENDING PAYMENTS</Typography>
+          <Typography variant="h4" fontWeight={800} sx={{ color: '#f59e0b' }}>${pendingPayments.toFixed(2)}</Typography>
+          <Typography variant="caption" color="warning.main" sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
+            ⏳ {bookings.filter(b => b.status === 'pending' || b.status === 'confirmed').length} bookings
+          </Typography>
+        </Box>
+        
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+          <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>AVG PER BOOKING</Typography>
+          <Typography variant="h4" fontWeight={800} sx={{ color: '#8b5cf6' }}>
+            ${completedBookings > 0 ? (totalEarnings / completedBookings).toFixed(0) : '0'}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
+            💵 Revenue per tour
+          </Typography>
+        </Box>
+      </Box>
+
+      {/* Charts Section */}
+      <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, 1fr)' }, mb: 4 }}>
+        {/* Daily Earnings Chart */}
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+          <Typography variant="h6" fontWeight={700} mb={2}>Last 7 Days Earnings</Typography>
+          <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1.5, height: 200, justifyContent: 'space-around', pb: 2 }}>
+            {Object.entries(dailyEarnings).map(([date, amount]) => (
+              <Box key={date} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1 }}>
+                <Box
+                  sx={{
+                    width: '100%',
+                    height: Math.max(amount / Math.max(...Object.values(dailyEarnings), 1) * 150, 4),
+                    bgcolor: '#1976d2',
+                    borderRadius: 1.5,
+                    transition: 'all 0.3s',
+                    '&:hover': { bgcolor: '#1565c0', boxShadow: '0 4px 12px rgba(25, 118, 210, 0.4)' }
+                  }}
+                  title={`$${amount.toFixed(2)}`}
+                />
+                <Typography variant="caption" sx={{ mt: 1, fontSize: 11, textAlign: 'center' }}>{date}</Typography>
+              </Box>
+            ))}
+          </Box>
+        </Box>
+
+        {/* Earnings by Destination */}
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+          <Typography variant="h6" fontWeight={700} mb={2}>Top Destinations</Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {Object.entries(earningsByDest).slice(0, 5).map(([dest, amount]) => (
+              <Box key={dest} sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                <Box sx={{ flex: 1 }}>
+                  <Typography variant="subtitle2" fontWeight={600}>{dest}</Typography>
+                  <Box sx={{ width: '100%', height: 6, bgcolor: '#e5e7eb', borderRadius: 3, mt: 0.5, overflow: 'hidden' }}>
+                    <Box sx={{
+                      height: '100%',
+                      bgcolor: '#10b981',
+                      width: `${Math.min((amount / Math.max(...Object.values(earningsByDest), 1)) * 100, 100)}%`
+                    }} />
+                  </Box>
+                </Box>
+                <Typography variant="subtitle2" fontWeight={700} sx={{ minWidth: 70, textAlign: 'right' }}>${amount.toFixed(0)}</Typography>
+              </Box>
+            ))}
+          </Box>
+        </Box>
+      </Box>
+
+      {/* Earnings History */}
+      <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+        <Typography variant="h6" fontWeight={700} mb={2}>Recent Earnings</Typography>
+        <Box sx={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ borderBottom: '2px solid #f0f0f0' }}>
+                <th style={{ padding: '12px', textAlign: 'left', fontWeight: 700, color: '#666' }}>Destination</th>
+                <th style={{ padding: '12px', textAlign: 'left', fontWeight: 700, color: '#666' }}>Date</th>
+                <th style={{ padding: '12px', textAlign: 'left', fontWeight: 700, color: '#666' }}>Status</th>
+                <th style={{ padding: '12px', textAlign: 'right', fontWeight: 700, color: '#666' }}>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bookings
+                .filter(b => b.status === 'confirmed' || b.status === 'completed')
+                .sort((a, b) => new Date(b.startDateTime) - new Date(a.startDateTime))
+                .slice(0, 10)
+                .map(b => (
+                  <tr key={b._id} style={{ borderBottom: '1px solid #f0f0f0' }}>
+                    <td style={{ padding: '12px' }}>📍 {b.destination || 'N/A'}</td>
+                    <td style={{ padding: '12px' }}>{new Date(b.startDateTime).toLocaleDateString()}</td>
+                    <td style={{ padding: '12px' }}>
+                      <span style={{
+                        display: 'inline-block',
+                        padding: '4px 12px',
+                        borderRadius: 20,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        bgcolor: b.status === 'completed' ? '#d1fae5' : '#fef3c7',
+                        color: b.status === 'completed' ? '#059669' : '#d97706'
+                      }}>
+                        {b.status.charAt(0).toUpperCase() + b.status.slice(1)}
+                      </span>
+                    </td>
+                    <td style={{ padding: '12px', textAlign: 'right', fontWeight: 700, color: '#1976d2' }}>${b.price.toFixed(2)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </Box>
+      </Box>
     </Box>
   );
 }
 
-// Placeholder for ReviewsPage
-function ReviewsPage() {
+// Real Reviews Page
+function ReviewsPage({ user, guideProfile }) {
+  const [reviews, setReviews] = React.useState([]);
+  const [loading, setLoading] = React.useState(true);
+  const [averageRating, setAverageRating] = React.useState(0);
+  const [ratingDistribution, setRatingDistribution] = React.useState({ 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 });
+
+  React.useEffect(() => {
+    const fetchReviews = async () => {
+      try {
+        setLoading(true);
+        // First try to fetch reviews for the guide
+        let reviewsData = [];
+        try {
+          const res = await api.get(`/review/guide/${user._id}/reviews`);
+          reviewsData = res.data.reviews || [];
+        } catch (err) {
+          // If guide ID pattern doesn't work, try with aggregation
+          console.log('Could not fetch reviews:', err);
+          reviewsData = [];
+        }
+        
+        setReviews(reviewsData);
+        
+        // Calculate average rating and distribution
+        if (reviewsData.length > 0) {
+          const avg = reviewsData.reduce((sum, r) => sum + r.rating, 0) / reviewsData.length;
+          setAverageRating(avg);
+          
+          const dist = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+          reviewsData.forEach(r => {
+            if (dist.hasOwnProperty(r.rating)) {
+              dist[r.rating]++;
+            }
+          });
+          setRatingDistribution(dist);
+        } else if (guideProfile?.ratings) {
+          setAverageRating(guideProfile.ratings);
+        }
+      } catch (err) {
+        console.error('Error fetching reviews:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    if (user?._id) fetchReviews();
+  }, [user, guideProfile]);
+
+  if (loading) {
+    return <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}><CircularProgress /></Box>;
+  }
+
+  const totalReviews = reviews.length;
+  const displayRating = averageRating || guideProfile?.ratings || 0;
+
   return (
-    <Box sx={{ p: 2, bgcolor: '#fff', borderRadius: 2, boxShadow: 1 }}>
-      <Typography variant="h6">ReviewsPage Placeholder</Typography>
-      <Typography variant="body2">This is where reviews will appear.</Typography>
+    <Box>
+      <Typography variant="h5" fontWeight={700} mb={3}>⭐ Reviews & Ratings</Typography>
+      
+      {/* Rating Summary */}
+      <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', md: '300px 1fr' }, mb: 4 }}>
+        {/* Overall Rating Card */}
+        <Box sx={{ p: 4, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0', textAlign: 'center' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1.5, mb: 2 }}>
+            <Typography variant="h2" fontWeight={900} sx={{ color: '#fbbf24' }}>
+              {displayRating.toFixed(1)}
+            </Typography>
+            <Box>
+              <Box sx={{ display: 'flex', gap: 0.5, mb: 0.5 }}>
+                {[...Array(5)].map((_, i) => (
+                  <span key={i} style={{ color: i < Math.round(displayRating) ? '#fbbf24' : '#d1d5db', fontSize: 20 }}>★</span>
+                ))}
+              </Box>
+              <Typography variant="caption" color="text.secondary">{totalReviews} reviews</Typography>
+            </Box>
+          </Box>
+        </Box>
+
+        {/* Rating Distribution */}
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+          <Typography variant="subtitle2" fontWeight={700} mb={2}>Rating Distribution</Typography>
+          {[5, 4, 3, 2, 1].map(rating => (
+            <Box key={rating} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
+              <Box sx={{ display: 'flex', gap: 0.5, minWidth: 80 }}>
+                <Typography variant="caption" fontWeight={600}>{rating}★</Typography>
+                {[...Array(5 - rating)].map((_, i) => (
+                  <span key={i} style={{ color: '#d1d5db', fontSize: 12 }}>☆</span>
+                ))}
+              </Box>
+              <Box sx={{ flex: 1, height: 8, bgcolor: '#e5e7eb', borderRadius: 2, overflow: 'hidden' }}>
+                <Box sx={{
+                  height: '100%',
+                  bgcolor: rating >= 4 ? '#10b981' : rating >= 3 ? '#f59e0b' : '#ef4444',
+                  width: totalReviews > 0 ? `${(ratingDistribution[rating] / totalReviews) * 100}%` : '0%'
+                }} />
+              </Box>
+              <Typography variant="caption" fontWeight={600} sx={{ minWidth: 40, textAlign: 'right' }}>
+                {ratingDistribution[rating]} ({totalReviews > 0 ? ((ratingDistribution[rating] / totalReviews) * 100).toFixed(0) : 0}%)
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+      </Box>
+
+      {/* Reviews List */}
+      <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+        <Typography variant="h6" fontWeight={700} mb={3}>All Reviews</Typography>
+        {reviews.length === 0 ? (
+          <Box sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+            <ReviewsIcon sx={{ fontSize: 48, color: '#d1d5db', mb: 2 }} />
+            <Typography variant="body2">No reviews yet. Complete more tours to receive feedback!</Typography>
+          </Box>
+        ) : (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {reviews.map(review => (
+              <Box
+                key={review._id}
+                sx={{
+                  p: 3,
+                  bgcolor: '#fafbfa',
+                  borderRadius: 2,
+                  border: '1px solid #e5e7eb',
+                  '&:hover': { boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }
+                }}
+              >
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', mb: 1 }}>
+                  <Box>
+                    <Box sx={{ display: 'flex', gap: 0.5, mb: 0.5 }}>
+                      {[...Array(5)].map((_, i) => (
+                        <span key={i} style={{ color: i < review.rating ? '#fbbf24' : '#d1d5db', fontSize: 14 }}>★</span>
+                      ))}
+                    </Box>
+                    <Typography variant="subtitle2" fontWeight={700}>{review.place || 'Unnamed Location'}</Typography>
+                  </Box>
+                  <Typography variant="caption" color="text.secondary">
+                    {new Date(review.createdAt).toLocaleDateString()}
+                  </Typography>
+                </Box>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1, lineHeight: 1.6 }}>
+                  {review.comment || 'No comment provided'}
+                </Typography>
+              </Box>
+            ))}
+          </Box>
+        )}
+      </Box>
     </Box>
   );
 }
@@ -55,6 +372,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import TextField from '@mui/material/TextField';
+import CircularProgress from '@mui/material/CircularProgress';
 
 const drawerWidth = 240;
 
@@ -152,135 +470,517 @@ const metrics = [
 
 const theme = createTheme({
   palette: {
-    mode: 'light', // Change to 'dark' for dark mode
+    mode: 'light',
     primary: { main: '#1976d2' },
-    background: { default: '#f4f6fb', paper: '#fff' },
+    secondary: { main: '#06b6d4' },
+    success: { main: '#10b981' },
+    warning: { main: '#f59e0b' },
+    error: { main: '#ef4444' },
+    info: { main: '#3b82f6' },
+    background: { default: '#f9fafb', paper: '#fff' },
   },
-  shape: { borderRadius: 16 },
+  shape: { borderRadius: 12 },
+  typography: {
+    fontFamily: "'Poppins', 'Inter', 'Segoe UI', 'Roboto', sans-serif",
+    h4: { fontWeight: 700, letterSpacing: '-0.5px' },
+    h5: { fontWeight: 700, letterSpacing: '-0.5px' },
+    h6: { fontWeight: 700 },
+  },
+  components: {
+    MuiButton: {
+      styleOverrides: {
+        contained: {
+          textTransform: 'none',
+          fontWeight: 600,
+          borderRadius: 8,
+          padding: '10px 24px',
+          boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+          '&:hover': {
+            boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+          }
+        }
+      }
+    },
+    MuiTextField: {
+      styleOverrides: {
+        root: {
+          '& .MuiOutlinedInput-root': {
+            borderRadius: 8,
+          }
+        }
+      }
+    }
+  }
 });
 
 function DashboardPage({ user, bookings, guideProfile, tours }) {
+  // Calculate metrics
+  const totalBookings = bookings.length;
+  const pendingBookings = bookings.filter(b => b.status === 'pending').length;
+  const confirmedBookings = bookings.filter(b => b.status === 'confirmed').length;
+  const upcomingTours = bookings.filter(b => new Date(b.startDateTime) > new Date()).length;
+  const completedTours = bookings.filter(b => b.status === 'completed').length;
+  const totalEarnings = bookings.filter(b => b.status === 'confirmed' || b.status === 'completed').reduce((sum, b) => sum + (b.price || 0), 0);
+  
+  const thisMonthBookings = bookings.filter(b => {
+    const bookingMonth = new Date(b.startDateTime).getMonth();
+    const currentMonth = new Date().getMonth();
+    return bookingMonth === currentMonth && (b.status === 'confirmed' || b.status === 'completed');
+  }).length;
+  
+  const responseRate = totalBookings > 0 ? 95 : 0; // Placeholder, should come from backend
+  const completionRate = totalBookings > 0 ? Math.round((completedTours / totalBookings) * 100) : 0;
+
   return (
     <Box>
-      <Typography variant="h5" fontWeight={700} mb={3}>
-        Welcome, {user?.name || 'Guide'}
+      <Typography variant="h5" fontWeight={700} mb={1}>
+        👋 Welcome back, {user?.name || 'Guide'}!
       </Typography>
-      <Box sx={{ display: 'grid', gap: 4, gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }, mb: 4 }}>
-        <GlassCard sx={{ background: 'linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <BookingsIcon fontSize="large" color="primary" />
+      <Typography variant="body2" color="text.secondary" mb={4}>
+        Here's your performance overview for today
+      </Typography>
+
+      {/* Primary Metrics - 2x2 Grid */}
+      <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }, mb: 4 }}>
+        {/* Total Bookings */}
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0', transition: 'transform 0.2s, box-shadow 0.2s', '&:hover': { transform: 'translateY(-2px)', boxShadow: '0 8px 16px rgba(0,0,0,0.12)' } }}>
+          <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 2 }}>
             <Box>
-              <Typography variant="subtitle2" color="text.secondary">Total Bookings</Typography>
-              <Typography variant="h5" fontWeight={700}>{bookings.length}</Typography>
+              <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>TOTAL BOOKINGS</Typography>
+              <Typography variant="h4" fontWeight={800} sx={{ color: '#1976d2' }}>{totalBookings}</Typography>
+            </Box>
+            <Box sx={{ p: 1.5, bgcolor: '#dbeafe', borderRadius: 2 }}>
+              <BookingsIcon sx={{ color: '#1976d2', fontSize: 24 }} />
             </Box>
           </Box>
-        </GlassCard>
-        <GlassCard sx={{ background: 'linear-gradient(135deg, #fbc2eb 0%, #a6c1ee 100%)' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <EarningsIcon fontSize="large" color="success" />
+          <Typography variant="caption" sx={{ color: '#10b981', display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            📈 {thisMonthBookings} this month
+          </Typography>
+        </Box>
+
+        {/* Monthly Earnings */}
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0', transition: 'transform 0.2s, box-shadow 0.2s', '&:hover': { transform: 'translateY(-2px)', boxShadow: '0 8px 16px rgba(0,0,0,0.12)' } }}>
+          <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 2 }}>
             <Box>
-              <Typography variant="subtitle2" color="text.secondary">Monthly Earnings</Typography>
-              <Typography variant="h5" fontWeight={700}>{guideProfile?.earnings ? `$${guideProfile.earnings}` : '$0'}</Typography>
+              <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>TOTAL EARNINGS</Typography>
+              <Typography variant="h4" fontWeight={800} sx={{ color: '#10b981' }}>${totalEarnings.toFixed(0)}</Typography>
+            </Box>
+            <Box sx={{ p: 1.5, bgcolor: '#dcfce7', borderRadius: 2 }}>
+              <EarningsIcon sx={{ color: '#10b981', fontSize: 24 }} />
             </Box>
           </Box>
-        </GlassCard>
-        <GlassCard sx={{ background: 'linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <TourIcon fontSize="large" color="info" />
+          <Typography variant="caption" sx={{ color: '#f59e0b', display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            💰 {confirmedBookings} confirmed
+          </Typography>
+        </Box>
+
+        {/* Upcoming Tours */}
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0', transition: 'transform 0.2s, box-shadow 0.2s', '&:hover': { transform: 'translateY(-2px)', boxShadow: '0 8px 16px rgba(0,0,0,0.12)' } }}>
+          <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 2 }}>
             <Box>
-              <Typography variant="subtitle2" color="text.secondary">Upcoming Tours</Typography>
-              <Typography variant="h5" fontWeight={700}>{tours.length}</Typography>
+              <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>UPCOMING TOURS</Typography>
+              <Typography variant="h4" fontWeight={800} sx={{ color: '#06b6d4' }}>{upcomingTours}</Typography>
+            </Box>
+            <Box sx={{ p: 1.5, bgcolor: '#cffafe', borderRadius: 2 }}>
+              <TourIcon sx={{ color: '#06b6d4', fontSize: 24 }} />
             </Box>
           </Box>
-        </GlassCard>
-        <GlassCard sx={{ background: 'linear-gradient(135deg, #fceabb 0%, #f8b500 100%)' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <ReviewsIcon fontSize="large" color="warning" />
+          <Typography variant="caption" sx={{ color: '#0891b2', display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            📅 Next {Math.min(upcomingTours, 2)} coming up
+          </Typography>
+        </Box>
+
+        {/* Rating */}
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0', transition: 'transform 0.2s, box-shadow 0.2s', '&:hover': { transform: 'translateY(-2px)', boxShadow: '0 8px 16px rgba(0,0,0,0.12)' } }}>
+          <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 2 }}>
             <Box>
-              <Typography variant="subtitle2" color="text.secondary">Rating</Typography>
-              <Typography variant="h5" fontWeight={700}>{guideProfile?.ratings || '4.9'}</Typography>
+              <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>RATING</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="h4" fontWeight={800} sx={{ color: '#fbbf24' }}>{guideProfile?.ratings?.toFixed(1) || '4.9'}</Typography>
+                <Box sx={{ display: 'flex', gap: 0.25 }}>
+                  {[...Array(5)].map((_, i) => (
+                    <span key={i} style={{ color: i < Math.round(guideProfile?.ratings || 4.9) ? '#fbbf24' : '#d1d5db', fontSize: 14 }}>★</span>
+                  ))}
+                </Box>
+              </Box>
+            </Box>
+            <Box sx={{ p: 1.5, bgcolor: '#fffbeb', borderRadius: 2 }}>
+              <ReviewsIcon sx={{ color: '#fbbf24', fontSize: 24 }} />
             </Box>
           </Box>
-        </GlassCard>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            ⭐ {completedTours} completed tours
+          </Typography>
+        </Box>
+      </Box>
+
+      {/* Secondary Metrics */}
+      <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, mb: 4 }}>
+        {/* Response Rate */}
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+          <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={2}>RESPONSE RATE</Typography>
+          <Box sx={{ position: 'relative', height: 60 }}>
+            <Typography variant="h5" fontWeight={800} sx={{ color: '#06b6d4', mb: 1 }}>{responseRate}%</Typography>
+            <Box sx={{ width: '100%', height: 4, bgcolor: '#e5e7eb', borderRadius: 2, overflow: 'hidden' }}>
+              <Box sx={{ height: '100%', width: `${responseRate}%`, bgcolor: '#06b6d4' }} />
+            </Box>
+            <Typography variant="caption" color="text.secondary">Quick replies to inquiries</Typography>
+          </Box>
+        </Box>
+
+        {/* Completion Rate */}
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+          <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={2}>COMPLETION RATE</Typography>
+          <Box sx={{ position: 'relative', height: 60 }}>
+            <Typography variant="h5" fontWeight={800} sx={{ color: '#10b981', mb: 1 }}>{completionRate}%</Typography>
+            <Box sx={{ width: '100%', height: 4, bgcolor: '#e5e7eb', borderRadius: 2, overflow: 'hidden' }}>
+              <Box sx={{ height: '100%', width: `${completionRate}%`, bgcolor: '#10b981' }} />
+            </Box>
+            <Typography variant="caption" color="text.secondary">Tours completed successfully</Typography>
+          </Box>
+        </Box>
+
+        {/* Pending Approval */}
+        <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+          <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={2}>PENDING BOOKINGS</Typography>
+          <Box sx={{ position: 'relative', height: 60 }}>
+            <Typography variant="h5" fontWeight={800} sx={{ color: '#f59e0b', mb: 1 }}>{pendingBookings}</Typography>
+            <Typography variant="caption" color="text.secondary">Awaiting your response</Typography>
+          </Box>
+        </Box>
+      </Box>
+
+      {/* Recent Activity */}
+      <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
+        <Typography variant="h6" fontWeight={700} mb={3}>📋 Recent Activity</Typography>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {bookings.slice(0, 5).length === 0 ? (
+            <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 3 }}>
+              No recent activity. Start accepting bookings!
+            </Typography>
+          ) : (
+            bookings
+              .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+              .slice(0, 5)
+              .map(booking => (
+                <Box key={booking._id} sx={{ display: 'flex', gap: 3, pb: 2, borderBottom: '1px solid #f0f0f0', '&:last-child': { borderBottom: 'none' } }}>
+                  <Box sx={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: '50%',
+                    bgcolor: booking.status === 'confirmed' ? '#dbeafe' : booking.status === 'completed' ? '#dcfce7' : '#fef3c7',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    <span style={{ fontSize: 18 }}>
+                      {booking.status === 'confirmed' ? '📅' : booking.status === 'completed' ? '✓' : '⏳'}
+                    </span>
+                  </Box>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography variant="subtitle2" fontWeight={600}>
+                      {booking.status === 'confirmed' ? 'Booking Confirmed' : booking.status === 'completed' ? 'Tour Completed' : 'New Booking Request'}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {booking.destination || 'Unknown destination'} • {new Date(booking.startDateTime).toLocaleDateString()}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ textAlign: 'right' }}>
+                    <span style={{
+                      display: 'inline-block',
+                      padding: '4px 12px',
+                      borderRadius: 12,
+                      fontSize: 11,
+                      fontWeight: 600,
+                      bgcolor: booking.status === 'confirmed' ? '#dbeafe' : booking.status === 'completed' ? '#dcfce7' : '#fef3c7',
+                      color: booking.status === 'confirmed' ? '#0369a1' : booking.status === 'completed' ? '#047857' : '#b45309'
+                    }}>
+                      {booking.status.toUpperCase()}
+                    </span>
+                  </Box>
+                </Box>
+              ))
+          )}
+        </Box>
       </Box>
     </Box>
   );
 }
 
-// --- My Tours with Create Tour ---
-// Placeholder for missing components
-function TourCard(props) {
+// Enhanced Tour Card Component
+function TourCard({ tour, onEdit, onDelete }) {
+  const bookingCount = tour.bookings?.length || 0;
+  const revenue = tour.bookings?.reduce((sum, b) => sum + (b.price || 0), 0) || 0;
+  
   return (
-    <Box sx={{ p: 2, bgcolor: '#fff', borderRadius: 2, boxShadow: 1 }}>
-      <Typography variant="h6">TourCard Placeholder</Typography>
-      <Typography variant="body2">Tour info: {JSON.stringify(props)}</Typography>
+    <Box
+      sx={{
+        p: 3,
+        bgcolor: '#fff',
+        borderRadius: 3,
+        boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+        border: '1px solid #f0f0f0',
+        transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s',
+        '&:hover': {
+          transform: 'translateY(-4px)',
+          boxShadow: '0 12px 24px rgba(0,0,0,0.12)',
+          borderColor: '#1976d2'
+        },
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%'
+      }}
+    >
+      {/* Image Placeholder */}
+      <Box
+        sx={{
+          width: '100%',
+          height: 180,
+          bgcolor: '#f3f4f6',
+          borderRadius: 2,
+          mb: 2,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'hidden',
+          color: '#d1d5db'
+        }}
+      >
+        {tour.image ? (
+          <img src={tour.image} alt={tour.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        ) : (
+          <TourIcon sx={{ fontSize: 48, color: '#d1d5db' }} />
+        )}
+      </Box>
+
+      {/* Tour Info */}
+      <Typography variant="subtitle1" fontWeight={700} mb={1} sx={{ lineHeight: 1.3 }}>
+        {tour.title || 'Untitled Tour'}
+      </Typography>
+
+      <Typography variant="caption" color="text.secondary" sx={{ mb: 2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+        {tour.description || 'No description available'}
+      </Typography>
+
+      {/* Stats */}
+      <Box sx={{ display: 'flex', gap: 2, mb: 3, pb: 3, borderBottom: '1px solid #f0f0f0' }}>
+        <Box sx={{ flex: 1 }}>
+          <Typography variant="caption" color="text.secondary" fontWeight={600}>BOOKINGS</Typography>
+          <Typography variant="h6" fontWeight={700} sx={{ color: '#1976d2' }}>{bookingCount}</Typography>
+        </Box>
+        <Box sx={{ flex: 1 }}>
+          <Typography variant="caption" color="text.secondary" fontWeight={600}>REVENUE</Typography>
+          <Typography variant="h6" fontWeight={700} sx={{ color: '#10b981' }}>${revenue.toFixed(0)}</Typography>
+        </Box>
+      </Box>
+
+      {/* Price */}
+      <Box sx={{ mb: 3 }}>
+        <Typography variant="caption" color="text.secondary" fontWeight={600}>PRICE PER DAY</Typography>
+        <Typography variant="h5" fontWeight={800} sx={{ color: '#1976d2' }}>
+          ${tour.price || '0'}
+        </Typography>
+      </Box>
+
+      {/* Actions - Flex grow to push to bottom */}
+      <Box sx={{ display: 'flex', gap: 2, mt: 'auto' }}>
+        <Button
+          variant="outlined"
+          size="small"
+          fullWidth
+          onClick={onEdit}
+          sx={{
+            borderRadius: 2,
+            fontWeight: 600,
+            borderColor: '#1976d2',
+            color: '#1976d2',
+            '&:hover': { bgcolor: '#dbeafe' }
+          }}
+        >
+          Edit
+        </Button>
+        <Button
+          variant="outlined"
+          color="error"
+          size="small"
+          fullWidth
+          onClick={onDelete}
+          sx={{
+            borderRadius: 2,
+            fontWeight: 600
+          }}
+        >
+          Delete
+        </Button>
+      </Box>
     </Box>
   );
 }
 
-function EarningsCharts() {
-  return (
-    <Box sx={{ p: 2, bgcolor: '#fff', borderRadius: 2, boxShadow: 1 }}>
-      <Typography variant="h6">EarningsCharts Placeholder</Typography>
-    </Box>
-  );
-}
-
-function ReviewsList() {
-  return (
-    <Box sx={{ p: 2, bgcolor: '#fff', borderRadius: 2, boxShadow: 1 }}>
-      <Typography variant="h6">ReviewsList Placeholder</Typography>
-    </Box>
-  );
-}
+// Enhanced My Tours Page
 const MyToursPage = ({ tours, onCreateTour }) => {
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ title: '', price: '', duration: '', image: '' });
-  const handleChange = e => setForm({ ...form, [e.target.name]: e.target.value });
+  const [open, setOpen] = React.useState(false);
+  const [form, setForm] = React.useState({ title: '', price: '', duration: '', description: '', image: '' });
+  const [editingId, setEditingId] = React.useState(null);
+
+  const handleChange = e => {
+    const { name, value } = e.target;
+    setForm(prev => ({ ...prev, [name]: name === 'price' || name === 'duration' ? Number(value) : value }));
+  };
+
   const handleSubmit = e => {
     e.preventDefault();
+    if (!form.title || !form.price) {
+      alert('Please fill in title and price');
+      return;
+    }
     onCreateTour(form);
     setOpen(false);
-    setForm({ title: '', price: '', duration: '', image: '' });
+    setForm({ title: '', price: '', duration: '', description: '', image: '' });
+    setEditingId(null);
   };
+
+  const handleOpenEdit = (tour) => {
+    setForm({
+      title: tour.title || '',
+      price: tour.price || '',
+      duration: tour.duration || '',
+      description: tour.description || '',
+      image: tour.image || ''
+    });
+    setEditingId(tour._id);
+    setOpen(true);
+  };
+
   return (
     <Box>
-      <Box display="flex" alignItems="center" justifyContent="space-between" mb={3}>
-        <Typography variant="h5" fontWeight={700}>My Tours</Typography>
-        <Button variant="contained" onClick={() => setOpen(true)} sx={{ borderRadius: 2 }}>Create Tour</Button>
+      <Box display="flex" alignItems="center" justifyContent="space-between" mb={4}>
+        <Box>
+          <Typography variant="h5" fontWeight={700} mb={0.5}>My Tours</Typography>
+          <Typography variant="body2" color="text.secondary">Manage and create your tour experiences</Typography>
+        </Box>
+        <Button
+          variant="contained"
+          onClick={() => {
+            setEditingId(null);
+            setForm({ title: '', price: '', duration: '', description: '', image: '' });
+            setOpen(true);
+          }}
+          sx={{ borderRadius: 2, fontWeight: 700 }}
+          size="large"
+        >
+          + Create Tour
+        </Button>
       </Box>
-      <Dialog open={open} onClose={() => setOpen(false)}>
-        <DialogTitle>Create New Tour</DialogTitle>
+
+      {/* Create/Edit Dialog */}
+      <Dialog open={open} onClose={() => setOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700, fontSize: 18 }}>
+          {editingId ? 'Edit Tour' : 'Create New Tour'}
+        </DialogTitle>
         <form onSubmit={handleSubmit}>
-          <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 320 }}>
-            <TextField label="Title" name="title" value={form.title} onChange={handleChange} required />
-            <TextField label="Price" name="price" value={form.price} onChange={handleChange} required type="number" />
-            <TextField label="Duration" name="duration" value={form.duration} onChange={handleChange} required />
-            <TextField label="Image URL" name="image" value={form.image} onChange={handleChange} />
+          <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+            <TextField
+              label="Tour Title"
+              name="title"
+              value={form.title}
+              onChange={handleChange}
+              required
+              fullWidth
+              placeholder="e.g., Morning City Tour"
+            />
+            <TextField
+              label="Price per Day ($)"
+              name="price"
+              value={form.price}
+              onChange={handleChange}
+              required
+              fullWidth
+              type="number"
+              placeholder="e.g., 150"
+            />
+            <TextField
+              label="Duration (days)"
+              name="duration"
+              value={form.duration}
+              onChange={handleChange}
+              fullWidth
+              type="number"
+              placeholder="e.g., 5"
+            />
+            <TextField
+              label="Description"
+              name="description"
+              value={form.description}
+              onChange={handleChange}
+              fullWidth
+              multiline
+              rows={3}
+              placeholder="Describe your tour experience..."
+            />
+            <TextField
+              label="Image URL"
+              name="image"
+              value={form.image}
+              onChange={handleChange}
+              fullWidth
+              placeholder="https://example.com/image.jpg"
+            />
           </DialogContent>
-          <DialogActions>
+          <DialogActions sx={{ p: 2, gap: 1 }}>
             <Button onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="contained">Create</Button>
+            <Button type="submit" variant="contained">
+              {editingId ? 'Update Tour' : 'Create Tour'}
+            </Button>
           </DialogActions>
         </form>
       </Dialog>
-      <Box sx={{
-        display: 'grid',
-        gap: 4,
-        gridTemplateColumns: {
-          xs: '1fr',
-          sm: 'repeat(2, 1fr)',
-          md: 'repeat(3, 1fr)',
-          lg: 'repeat(4, 1fr)'
-        },
-        alignItems: 'stretch',
-        minHeight: '260px',
-        paddingBottom: 2
-      }}>
-        {tours.map(tour => (
-          <TourCard key={tour._id || tour.id} {...tour} onEdit={() => {}} />
-        ))}
-      </Box>
+
+      {/* Tours Grid */}
+      {tours.length === 0 ? (
+        <Box sx={{ p: 6, textAlign: 'center', bgcolor: '#f9fafb', borderRadius: 3, border: '2px dashed #e5e7eb' }}>
+          <TourIcon sx={{ fontSize: 64, color: '#d1d5db', mb: 2 }} />
+          <Typography variant="h6" fontWeight={700} mb={1}>No tours yet</Typography>
+          <Typography variant="body2" color="text.secondary" mb={3}>
+            Create your first tour to start accepting bookings from tourists
+          </Typography>
+          <Button
+            variant="contained"
+            onClick={() => {
+              setEditingId(null);
+              setForm({ title: '', price: '', duration: '', description: '', image: '' });
+              setOpen(true);
+            }}
+          >
+            Create Your First Tour
+          </Button>
+        </Box>
+      ) : (
+        <Box sx={{
+          display: 'grid',
+          gap: 3,
+          gridTemplateColumns: {
+            xs: '1fr',
+            sm: 'repeat(2, 1fr)',
+            md: 'repeat(3, 1fr)',
+            lg: 'repeat(4, 1fr)'
+          }
+        }}>
+          {tours.map(tour => (
+            <TourCard
+              key={tour._id || tour.id}
+              tour={tour}
+              onEdit={() => handleOpenEdit(tour)}
+              onDelete={() => {
+                if (confirm('Are you sure?')) {
+                  // Call delete API
+                }
+              }}
+            />
+          ))}
+        </Box>
+      )}
     </Box>
   );
 };
@@ -333,13 +1033,13 @@ export default function GuideDashboard() {
       console.log('[DEBUG] GuideDashboard fetched bookings:', bookingsRes.data.bookings);
       if (Array.isArray(bookingsRes.data.bookings)) {
         bookingsRes.data.bookings.forEach((b, i) => {
-          console.log(`[DEBUG] Booking #${i}:`, b);
+          console.log(`[DEBUG] Booking #${i}: status="${b.status}", destination="${b.destination}"`);
         });
       }
-      setBookings(bookingsRes.data.bookings);
+      setBookings(bookingsRes.data.bookings || []);
       // Fetch tours for this guide
       const toursRes = await api.get(`/tour/guide/${userObj._id}`);
-      setTours(toursRes.data.tours);
+      setTours(toursRes.data.tours || []);
     } catch (err) {
       console.log('[DEBUG] GuideDashboard fetch error:', err);
     }
@@ -540,16 +1240,51 @@ export default function GuideDashboard() {
 
   const SettingsPage = () => (
     <Box>
-      <Typography variant="h5" fontWeight={700} mb={3}>Settings</Typography>
-      <Box sx={{ maxWidth: 400, mx: 'auto' }}>
-        <Box sx={{ p: 4, bgcolor: 'background.paper', borderRadius: 4, boxShadow: 3 }}>
-          <Typography variant="subtitle1" fontWeight={600} mb={2}>Account Settings</Typography>
-          <Typography color="text.secondary">Change password, notification preferences, and more.</Typography>
+      <Typography variant="h5" fontWeight={700} mb={3}>⚙️ Settings</Typography>
+      <Box sx={{ maxWidth: 600 }}>
+        <Box sx={{ p: 4, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0', mb: 3 }}>
+          <Typography variant="subtitle1" fontWeight={700} mb={3}>Account Settings</Typography>
+          
+          <Box mb={3}>
+            <Typography variant="subtitle2" fontWeight={600} mb={1}>Notifications</Typography>
+            <Typography variant="body2" color="text.secondary">Manage how we communicate with you</Typography>
+          </Box>
+
+          <Box mb={3} pb={3} borderBottom="1px solid #e5e7eb">
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Box>
+                <Typography variant="subtitle2" fontWeight={600}>Email Notifications</Typography>
+                <Typography variant="caption" color="text.secondary">Receive updates about bookings</Typography>
+              </Box>
+              <Button size="small" variant="outlined">Enable</Button>
+            </Box>
+          </Box>
+
+          <Box mb={3} pb={3} borderBottom="1px solid #e5e7eb">
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Box>
+                <Typography variant="subtitle2" fontWeight={600}>SMS Alerts</Typography>
+                <Typography variant="caption" color="text.secondary">Get instant alerts on your phone</Typography>
+              </Box>
+              <Button size="small" variant="outlined">Configure</Button>
+            </Box>
+          </Box>
+
+          <Box mb={3}>
+            <Typography variant="subtitle2" fontWeight={700} mb={3}>Security</Typography>
+            <Button fullWidth variant="outlined" sx={{ mb: 2, justifyContent: 'flex-start' }}>
+              🔐 Change Password
+            </Button>
+            <Button fullWidth variant="outlined" sx={{ justifyContent: 'flex-start' }}>
+              🔑 Two-Factor Authentication
+            </Button>
+          </Box>
         </Box>
       </Box>
     </Box>
   );
 
+  // Handle create tour
   const handleCreateTour = async (tourData) => {
     try {
       const res = await api.post(`/travelogue/submit`, {
@@ -557,8 +1292,9 @@ export default function GuideDashboard() {
         guideId: user._id
       });
       setTours(prev => [...prev, res.data.travelogue]);
+      alert('Tour created successfully!');
     } catch (err) {
-      alert('Failed to create tour');
+      alert('Failed to create tour: ' + (err.response?.data?.message || err.message));
     }
   };
 
@@ -568,8 +1304,8 @@ export default function GuideDashboard() {
     Bookings: <BookingsPage bookings={bookings} refreshBookings={fetchGuideData} />,
     Calendar: <CalendarPage />,
     Messages: <MessagesPage user={user} />,
-    Earnings: <EarningsPage />,
-    Reviews: <ReviewsPage />,
+    Earnings: <EarningsPage bookings={bookings} />,
+    Reviews: <ReviewsPage user={user} guideProfile={guideProfile} />,
     Profile: <ProfilePage />,
     Settings: <SettingsPage />,
   };

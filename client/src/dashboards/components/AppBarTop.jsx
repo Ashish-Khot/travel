@@ -6,14 +6,13 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import InputBase from '@mui/material/InputBase';
 import IconButton from '@mui/material/IconButton';
-import Badge from '@mui/material/Badge';
 import Avatar from '@mui/material/Avatar';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import SearchIcon from '@mui/icons-material/Search';
-import NotificationsIcon from '@mui/icons-material/Notifications';
 import { alpha, styled } from '@mui/material/styles';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
+import NotificationPanel from './NotificationPanel';
 
 const Search = styled('div')(({ theme }) => ({
   position: 'relative',
@@ -80,11 +79,7 @@ export default function AppBarTop({ user }) {
           />
         </Search>
         <div style={{ flexGrow: 1 }} />
-        <IconButton size="large" color="inherit">
-          <Badge badgeContent={3} color="secondary">
-            <NotificationsIcon />
-          </Badge>
-        </IconButton>
+        <NotificationPanel />
         <IconButton onClick={handleMenu} sx={{ ml: 2 }}>
           <Avatar alt={user?.name || 'User'} src={user?.avatar} />
         </IconButton>
