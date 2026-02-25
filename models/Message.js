@@ -30,6 +30,15 @@ const MessageSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  readAt: {
+    type: Date,
+    default: null
+  },
+  status: {
+    type: String,
+    enum: ['sent', 'delivered', 'read'],
+    default: 'sent'
+  },
   createdAt: {
     type: Date,
     default: Date.now

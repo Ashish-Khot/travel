@@ -14,11 +14,17 @@ import Paper from '@mui/material/Paper';
 import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
 import Button from '@mui/material/Button';
+import EmojiEmotionsIcon from '@mui/icons-material/EmojiEmotions';
+import DoneAllIcon from '@mui/icons-material/DoneAll';
+import DoneIcon from '@mui/icons-material/Done';
+import MoreVertIcon from '@mui/icons-material/MoreVert';
+import { Tooltip, Popover, Grid } from '@mui/material';
 import io from 'socket.io-client';
 import api from '../../api';
 
 const SOCKET_URL = 'http://localhost:3001';
-const POST_TOUR_WINDOW_HOURS = 48; // Configurable post-tour window
+const POST_TOUR_WINDOW_HOURS = 48;
+const EMOJI_SET = ['😀', '😂', '😍', '🙏', '👍', '🎉', '❤️', '😢', '😘', '🤔', '✨', '🔥', '👌', '💯', '😎'];
 
 export default function ChatPanel() {
   const [guides, setGuides] = useState([]);
@@ -34,8 +40,14 @@ export default function ChatPanel() {
   const [isInputDisabled, setIsInputDisabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [typingUsers, setTypingUsers] = useState(new Set());
+  const [guideOnlineStatus, setGuideOnlineStatus] = useState({});
+  const [emojiAnchorEl, setEmojiAnchorEl] = useState(null);
+  const [readReceipts, setReadReceipts] = useState({});
+  const [processedMessageIds, setProcessedMessageIds] = useState(new Set()); // Track added messages
   const socketRef = useRef(null);
   const messagesEndRef = useRef(null);
+  const typingTimeoutRef = useRef(null);
 
   // Fetch user and only guides with bookings for this tourist
   useEffect(() => {
@@ -103,6 +115,7 @@ export default function ChatPanel() {
     setInput('');
     setChatId(null);
     setMessages([]);
+    setProcessedMessageIds(new Set()); // Reset processed messages
     setChatStatus('ACTIVE');
     // Always use touristId first, guideId second
     const isTourist = user.role === 'tourist';
@@ -119,8 +132,14 @@ export default function ChatPanel() {
         if (
           (user.userId === touristId || user._id === touristId || user.userId === guideId || user._id === guideId)
         ) {
+          const fetchedMessages = res.data.messages || [];
           setChatId(res.data.chatId);
-          setMessages(res.data.messages || []);
+          setMessages(fetchedMessages);
+          
+          // Mark all fetched messages as processed to prevent duplicates from socket
+          const messageIds = new Set(fetchedMessages.map(m => m._id?.toString()));
+          setProcessedMessageIds(messageIds);
+          
           setChatStatus(res.data.status || 'ACTIVE');
           setLoading(false);
           setError('');
@@ -141,7 +160,7 @@ export default function ChatPanel() {
   // If you want to support booking-based chat, you can check for bookingId here
   // For now, skip this effect for direct chats
 
-  // Socket.io setup for chat
+  // Socket.io setup for chat with typing and online status
   useEffect(() => {
     if (!chatId || !user) return;
     if (!socketRef.current) {
@@ -149,13 +168,62 @@ export default function ChatPanel() {
     }
     const myUserId = user.userId || user._id;
     socketRef.current.emit('joinRoom', { chatId, userId: myUserId });
+    
     socketRef.current.off('newMessage');
     socketRef.current.on('newMessage', (msg) => {
-      setMessages(prev => [...prev, msg]);
+      // Prevent duplicate messages by checking if already processed
+      setProcessedMessageIds(prevIds => {
+        const msgId = msg._id?.toString();
+        if (prevIds.has(msgId)) {
+          console.log(`[DEBUG] Duplicate message detected: ${msgId}, skipping`);
+          return prevIds;
+        }
+        // Add to processed set and then add message
+        const newIds = new Set([...prevIds, msgId]);
+        setMessages(prev => [...prev, msg]);
+        // Mark as read after receiving
+        socketRef.current.emit('messageRead', { chatId, messageId: msg._id });
+        return newIds;
+      });
     });
+
+    socketRef.current.off('userTyping');
+    socketRef.current.on('userTyping', (data) => {
+      setTypingUsers(prev => new Set([...prev, data.userId]));
+    });
+
+    socketRef.current.off('userStoppedTyping');
+    socketRef.current.on('userStoppedTyping', (data) => {
+      setTypingUsers(prev => {
+        const updated = new Set(prev);
+        updated.delete(data.userId);
+        return updated;
+      });
+    });
+
+    socketRef.current.off('guideOnlineStatus');
+    socketRef.current.on('guideOnlineStatus', (data) => {
+      setGuideOnlineStatus(prev => ({
+        ...prev,
+        [data.guideId]: data.isOnline
+      }));
+    });
+
+    socketRef.current.off('messageRead');
+    socketRef.current.on('messageRead', (data) => {
+      setReadReceipts(prev => ({
+        ...prev,
+        [data.messageId]: data.readAt
+      }));
+    });
+
     return () => {
       if (socketRef.current) {
         socketRef.current.off('newMessage');
+        socketRef.current.off('userTyping');
+        socketRef.current.off('userStoppedTyping');
+        socketRef.current.off('guideOnlineStatus');
+        socketRef.current.off('messageRead');
       }
     };
   }, [chatId, user]);
@@ -183,6 +251,29 @@ export default function ChatPanel() {
     setIsInputDisabled(disabled);
   }, [chatStatus]);
 
+  // Handle typing with debounce
+  const handleInputChange = (e) => {
+    const newInput = e.target.value;
+    setInput(newInput);
+    
+    if (socketRef.current && selectedGuide) {
+      socketRef.current.emit('typing', { 
+        chatId, 
+        userId: user.userId || user._id 
+      });
+    }
+    
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    typingTimeoutRef.current = setTimeout(() => {
+      if (socketRef.current && selectedGuide) {
+        socketRef.current.emit('stopTyping', { 
+          chatId, 
+          userId: user.userId || user._id 
+        });
+      }
+    }, 2000);
+  };
+
   // Prevent double send by debouncing handleSend
   const sendingRef = useRef(false);
   const handleSend = async () => {
@@ -191,32 +282,43 @@ export default function ChatPanel() {
     sendingRef.current = true;
     setLoading(true);
     try {
-      // Determine if this is a direct chat (bookingId is null)
-      // We know it's a direct chat if the chat was loaded from /chat/direct/:touristId/:guideId
-      // So, use the same touristId and guideId logic as above
       const isTourist = user.role === 'tourist';
       const touristId = isTourist ? (user.userId || user._id) : selectedGuide.userId;
       const guideId = isTourist ? selectedGuide.userId : user.userId;
-      // If selectedGuide has no bookingId, treat as direct chat
+      const messageContent = input; // Store before clearing
+      
+      let response = null;
       if (!selectedGuide?.bookingId) {
-        await api.post(`/chat/direct/${touristId}/${guideId}/message`, {
-          content: input,
+        response = await api.post(`/chat/direct/${touristId}/${guideId}/message`, {
+          content: messageContent,
           messageType: 'TEXT'
         });
       } else {
-        await api.post(`/chat/${chatId}/message`, {
-          content: input,
+        response = await api.post(`/chat/${chatId}/message`, {
+          content: messageContent,
           messageType: 'TEXT'
         });
       }
-      // Do not update messages here; rely on socket event only
+      
+      // Add the sent message to state immediately from API response
+      if (response?.data?.message) {
+        const sentMsg = response.data.message;
+        setMessages(prev => {
+          // Check if message already exists
+          if (prev.some(m => m._id === sentMsg._id)) {
+            return prev;
+          }
+          return [...prev, sentMsg];
+        });
+        // Mark as processed
+        setProcessedMessageIds(prev => new Set([...prev, sentMsg._id.toString()]));
+      }
+      
+      // Stop typing indicator
       if (socketRef.current) {
-        socketRef.current.emit('chatMessage', {
-          chatId,
-          senderId: user.userId || user._id,
-          senderRole: user.role,
-          content: input,
-          messageType: 'TEXT'
+        socketRef.current.emit('stopTyping', { 
+          chatId, 
+          userId: user.userId || user._id 
         });
       }
       setInput('');
@@ -227,16 +329,66 @@ export default function ChatPanel() {
     setTimeout(() => { sendingRef.current = false; }, 250);
   };
 
-  // (Removed duplicate handleSend declaration)
+  // Add emoji to message
+  const addEmoji = (emoji) => {
+    setInput(prev => prev + emoji);
+    setEmojiAnchorEl(null);
+  };
+
+  // Helper: Group messages by date
+  const groupMessagesByDate = (msgs) => {
+    const groups = {};
+    msgs.forEach(msg => {
+      const date = new Date(msg.createdAt).toLocaleDateString('en-US', { 
+        month: 'short', 
+        day: 'numeric', 
+        year: 'numeric' 
+      });
+      if (!groups[date]) groups[date] = [];
+      groups[date].push(msg);
+    });
+    return groups;
+  };
+
+  const messageGroupsByDate = messages.length > 0 ? groupMessagesByDate(messages) : {};
 
   return (
-    <Paper elevation={4} sx={{ display: 'flex', height: '70vh', bgcolor: '#f8fdf7', borderRadius: 4, boxShadow: 3, overflow: 'hidden' }}>
-      {/* Guide List */}
-      <Box sx={{ width: 320, bgcolor: '#fff', borderRight: '1.5px solid #e0e0e0', p: 0, display: 'flex', flexDirection: 'column' }}>
-        <Box sx={{ p: 3, pb: 1 }}>
-          <Typography variant="h4" fontWeight={800} mb={0.5} sx={{ fontFamily: 'serif' }}>Messages</Typography>
-          <Typography variant="subtitle2" color="text.secondary" mb={2}>
-            Chat with your guides in real-time
+    <Paper elevation={0} sx={{ 
+      display: 'flex', 
+      height: '70vh', 
+      bgcolor: '#f5f5f5', 
+      borderRadius: 3, 
+      boxShadow: '0 8px 32px rgba(0,0,0,0.08)',
+      overflow: 'hidden',
+      background: 'linear-gradient(135deg, #f5f5f5 0%, #fafafa 100%)'
+    }}>
+      {/* Guide List - Sidebar */}
+      <Box sx={{ 
+        width: { xs: '100%', sm: 300 }, 
+        bgcolor: '#ffffff',
+        borderRight: '1px solid rgba(0,0,0,0.06)',
+        p: 0, 
+        display: 'flex', 
+        flexDirection: 'column',
+        position: { xs: selectedGuide ? 'absolute' : 'relative', sm: 'relative' },
+        zIndex: { xs: selectedGuide ? 0 : 10, sm: 'auto' },
+        left: 0,
+        top: 0,
+        bottom: 0,
+        right: { xs: selectedGuide ? '100%' : 'auto', sm: 'auto' }
+      }}>
+        <Box sx={{ p: 2.5, pb: 0 }}>
+          <Typography variant="h5" fontWeight={800} mb={0.5} sx={{ 
+            background: 'linear-gradient(135deg, #4F8A8B 0%, #6BA8AC 100%)',
+            backgroundClip: 'text',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            fontFamily: 'Poppins, sans-serif'
+          }}>
+            Messages
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+            Chat with guides in real-time
           </Typography>
           <TextField
             fullWidth
@@ -247,141 +399,459 @@ export default function ChatPanel() {
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
-                  <SearchIcon color="action" />
+                  <SearchIcon sx={{ color: '#999', fontSize: 20 }} />
                 </InputAdornment>
               ),
-              sx: { borderRadius: 2, bgcolor: '#f7f7f7' }
             }}
-            sx={{ mb: 2 }}
+            sx={{ 
+              mb: 2,
+              '& .MuiOutlinedInput-root': {
+                borderRadius: 2.5,
+                bgcolor: '#f8f9fa',
+                border: '1px solid #e9ecef',
+                '&:hover': { borderColor: '#4F8A8B' },
+                '&.Mui-focused': { 
+                  borderColor: '#4F8A8B',
+                  bgcolor: '#fff',
+                  boxShadow: '0 0 0 3px rgba(79,138,139,0.1)'
+                }
+              },
+              '& .MuiOutlinedInput-input::placeholder': { 
+                opacity: 0.6 
+              }
+            }}
           />
         </Box>
-        <Box sx={{ flex: 1, overflowY: 'auto', px: 1, pb: 2 }}>
-          {filteredGuides.map((guide) => (
-            <Box
-              key={guide.userId}
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 2,
-                p: 1.2,
-                mb: 1,
-                borderRadius: 2,
-                cursor: 'pointer',
-                bgcolor: selectedGuide?.userId === guide.userId ? '#eafbe7' : 'transparent',
-                transition: 'background 0.2s',
-                '&:hover': { bgcolor: '#f0f7f4' }
-              }}
-              onClick={() => setSelectedGuide(guide)}
-            >
-              <Avatar src={guide.avatar} alt={guide.name} sx={{ width: 44, height: 44, border: selectedGuide?.userId === guide.userId ? '2px solid #388e3c' : '2px solid #fff' }} />
-              <Box>
-                <Typography fontWeight={700} fontSize={17}>{guide.name || 'No Name'}</Typography>
-                <Typography fontSize={13} color="text.secondary">{guide.country || ''}</Typography>
+        <Box sx={{ flex: 1, overflowY: 'auto', px: 1, pb: 2, '&::-webkit-scrollbar': { width: 6 }, '&::-webkit-scrollbar-track': { bgcolor: '#f0f0f0' }, '&::-webkit-scrollbar-thumb': { bgcolor: '#d0d0d0', borderRadius: 3 } }}>
+          {filteredGuides.map((guide) => {
+            const isSelected = selectedGuide?.userId === guide.userId;
+            const isOnline = guideOnlineStatus[guide.userId];
+            return (
+              <Box
+                key={guide.userId}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 2,
+                  p: 1.2,
+                  mb: 0.8,
+                  borderRadius: 2,
+                  cursor: 'pointer',
+                  bgcolor: isSelected ? 'rgba(79,138,139,0.08)' : 'transparent',
+                  border: isSelected ? '1px solid rgba(79,138,139,0.2)' : '1px solid transparent',
+                  transition: 'all 0.3s ease',
+                  '&:hover': { 
+                    bgcolor: 'rgba(79,138,139,0.05)',
+                    borderColor: 'rgba(79,138,139,0.15)'
+                  }
+                }}
+                onClick={() => setSelectedGuide(guide)}
+              >
+                <Box sx={{ position: 'relative' }}>
+                  <Avatar 
+                    src={guide.avatar} 
+                    alt={guide.name}
+                    sx={{ 
+                      width: 48, 
+                      height: 48,
+                      border: isSelected ? '2px solid #4F8A8B' : '2px solid #e0e0e0',
+                      boxShadow: isOnline ? '0 0 12px rgba(76,175,80,0.4)' : 'none',
+                      transition: 'all 0.3s'
+                    }} 
+                  />
+                  {isOnline && (
+                    <Box sx={{
+                      position: 'absolute',
+                      bottom: -2,
+                      right: -2,
+                      width: 14,
+                      height: 14,
+                      border: '2px solid white',
+                      borderRadius: '50%',
+                      bgcolor: '#4caf50',
+                      animation: 'pulse 2s infinite'
+                    }} />
+                  )}
+                </Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography fontWeight={600} fontSize={15} sx={{ color: '#1a1a1a' }}>{guide.name || 'No Name'}</Typography>
+                  <Typography fontSize={12} color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {isOnline ? '🟢 Online' : '🔘 Offline'}
+                  </Typography>
+                </Box>
               </Box>
-            </Box>
-          ))}
+            );
+          })}
         </Box>
       </Box>
+
       {/* Chat Window */}
-      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', bgcolor: '#f8fdf7', borderRadius: 0, p: 0 }}>
-        {selectedGuide && (
-          <Box sx={{ display: 'flex', alignItems: 'center', p: 3, bgcolor: '#f4fbf6', borderBottom: '1.5px solid #e0e0e0' }}>
-            <Avatar src={selectedGuide.avatar} alt={selectedGuide.name} sx={{ width: 44, height: 44, mr: 2 }} />
-            <Box>
-              <Typography fontWeight={700} fontSize={18}>{selectedGuide.name}</Typography>
-              <Typography fontSize={13} color="text.secondary">{selectedGuide.country}</Typography>
-            </Box>
-          </Box>
-        )}
-        {/* Chat status banner */}
-        {chatNotice && (
-          <Box sx={{ px: 3, py: 1, bgcolor: chatStatus === 'LOCKED' ? '#ffe0e0' : chatStatus === 'POST_TOUR' ? '#fffbe6' : chatStatus === 'CLOSED' ? '#f0f0f0' : '#eafbe7', borderBottom: '1.5px solid #e0e0e0' }}>
-            <Chip label={chatNotice} color={chatStatus === 'LOCKED' ? 'error' : chatStatus === 'POST_TOUR' ? 'warning' : chatStatus === 'CLOSED' ? 'default' : 'success'} />
-          </Box>
-        )}
-        <Box sx={{ flex: 1, overflowY: 'auto', px: 0, py: 0, bgcolor: '#ece5dd', position: 'relative', display: 'flex', flexDirection: 'column' }}>
-          {loading ? (
-            <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <CircularProgress />
-            </Box>
-          ) : error ? (
-            <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
-              <Typography color="error" sx={{ mb: 2 }}>{error}</Typography>
-              <Button onClick={() => setSelectedGuide(null)} color="primary" variant="outlined">Back</Button>
-            </Box>
-          ) : (
-            <Box sx={{ flex: 1, px: 3, py: 2, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1 }}>
-              {messages.length === 0 && (
-                <Typography color="text.secondary" sx={{ textAlign: 'center', mt: 8 }}>
-                  No messages yet. Start the conversation!
-                </Typography>
-              )}
-              {messages.map((msg, idx) => {
-                const myUserId = user?.userId || user?._id;
-                const isMe = msg.senderId === myUserId;
-                return (
-                  <Box key={msg._id || idx} sx={{ display: 'flex', justifyContent: isMe ? 'flex-end' : 'flex-start', alignItems: 'flex-end', mb: 1 }}>
-                    {!isMe && (
-                      <Avatar src={selectedGuide?.avatar} sx={{ width: 32, height: 32, mr: 1, bgcolor: '#bdbdbd' }} />
-                    )}
+      <Box sx={{ 
+        flex: 1, 
+        display: 'flex', 
+        flexDirection: 'column', 
+        bgcolor: '#ffffff',
+        borderRadius: 0, 
+        p: 0,
+        transition: 'all 0.3s'
+      }}>
+        {selectedGuide ? (
+          <>
+            {/* Chat Header */}
+            <Box sx={{ 
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'space-between',
+              p: 2.5, 
+              bgcolor: '#ffffff',
+              borderBottom: '1px solid rgba(0,0,0,0.06)',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+            }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                <Box sx={{ position: 'relative' }}>
+                  <Avatar 
+                    src={selectedGuide.avatar} 
+                    alt={selectedGuide.name}
+                    sx={{ width: 48, height: 48, border: '2px solid #4F8A8B' }}
+                  />
+                  {guideOnlineStatus[selectedGuide.userId] && (
                     <Box sx={{
-                      bgcolor: isMe ? '#dcf8c6' : '#fff',
-                      color: 'text.primary',
-                      px: 2,
-                      py: 1.2,
-                      borderRadius: isMe ? '16px 16px 0 16px' : '16px 16px 16px 0',
-                      maxWidth: 380,
-                      boxShadow: 1,
-                      position: 'relative',
-                    }}>
-                      <Typography fontSize={15} sx={{ wordBreak: 'break-word' }}>{msg.content}</Typography>
-                      <Typography fontSize={11} sx={{ mt: 0.5, textAlign: 'right', opacity: 0.7 }}>
-                        {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString() : ''}
-                      </Typography>
+                      position: 'absolute',
+                      bottom: 0,
+                      right: 0,
+                      width: 12,
+                      height: 12,
+                      border: '2px solid white',
+                      borderRadius: '50%',
+                      bgcolor: '#4caf50'
+                    }} />
+                  )}
+                </Box>
+                <Box>
+                  <Typography fontWeight={700} fontSize={16}>{selectedGuide.name}</Typography>
+                  <Typography fontSize={12} color="text.secondary">
+                    {guideOnlineStatus[selectedGuide.userId] ? '🟢 Online' : '🔘 Offline'}
+                  </Typography>
+                </Box>
+              </Box>
+              <IconButton size="small" sx={{ color: '#999' }}>
+                <MoreVertIcon />
+              </IconButton>
+            </Box>
+
+            {/* Chat Status Banner */}
+            {chatNotice && (
+              <Box sx={{ 
+                px: 2.5, 
+                py: 1.2,
+                bgcolor: chatStatus === 'LOCKED' ? 'rgba(244,67,54,0.08)' : chatStatus === 'POST_TOUR' ? 'rgba(255,193,7,0.08)' : chatStatus === 'CLOSED' ? 'rgba(158,158,158,0.08)' : 'rgba(76,175,80,0.08)',
+                borderBottom: `1px solid ${chatStatus === 'LOCKED' ? 'rgba(244,67,54,0.2)' : chatStatus === 'POST_TOUR' ? 'rgba(255,193,7,0.2)' : chatStatus === 'CLOSED' ? 'rgba(158,158,158,0.2)' : 'rgba(76,175,80,0.2)'}`
+              }}>
+                <Chip 
+                  label={chatNotice} 
+                  color={chatStatus === 'LOCKED' ? 'error' : chatStatus === 'POST_TOUR' ? 'warning' : chatStatus === 'CLOSED' ? 'default' : 'success'}
+                  variant="outlined"
+                  size="small"
+                  sx={{ fontWeight: 500 }}
+                />
+              </Box>
+            )}
+
+            {/* Messages Container */}
+            <Box sx={{ 
+              flex: 1, 
+              overflowY: 'auto', 
+              px: 3, 
+              py: 2,
+              bgcolor: '#ffffff',
+              display: 'flex', 
+              flexDirection: 'column',
+              gap: 0.5,
+              '&::-webkit-scrollbar': { width: 6 },
+              '&::-webkit-scrollbar-track': { bgcolor: '#f0f0f0' },
+              '&::-webkit-scrollbar-thumb': { bgcolor: '#d0d0d0', borderRadius: 3 }
+            }}>
+              <style>{`
+                @keyframes pulse {
+                  0% { box-shadow: 0 0 8px rgba(76,175,80,0.6); }
+                  50% { box-shadow: 0 0 12px rgba(76,175,80,0.4); }
+                  100% { box-shadow: 0 0 8px rgba(76,175,80,0.6); }
+                }
+                @keyframes slideIn {
+                  from { opacity: 0; transform: translateY(10px); }
+                  to { opacity: 1; transform: translateY(0); }
+                }
+                @keyframes bounce {
+                  0%, 80%, 100% { transform: translateY(0); }
+                  40% { transform: translateY(-8px); }
+                }
+              `}</style>
+              
+              {loading && (
+                <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <CircularProgress sx={{ color: '#4F8A8B' }} />
+                </Box>
+              )}
+              
+              {error && (
+                <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
+                  <Typography color="error" sx={{ mb: 2 }}>{error}</Typography>
+                  <Button onClick={() => setSelectedGuide(null)} color="primary" variant="outlined">Back</Button>
+                </Box>
+              )}
+              
+              {!loading && !error && (
+                <>
+                  {messages.length === 0 && (
+                    <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
+                      <Typography color="text.secondary" sx={{ mb: 1 }}>👋</Typography>
+                      <Typography color="text.secondary" fontSize={14}>No messages yet</Typography>
+                      <Typography color="text.secondary" fontSize={12} sx={{ mt: 0.5 }}>Start a conversation with {selectedGuide.name}!</Typography>
                     </Box>
-                    {isMe && (
-                      <Avatar src={user?.avatar} sx={{ width: 32, height: 32, ml: 1, bgcolor: '#bdbdbd' }} />
-                    )}
-                  </Box>
-                );
-              })}
+                  )}
+                  
+                  {Object.entries(messageGroupsByDate).map(([date, dateMessages]) => (
+                    <Box key={date} sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                      {/* Date Divider */}
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, my: 1 }}>
+                        <Box sx={{ flex: 1, height: '1px', bgcolor: 'rgba(0,0,0,0.1)' }} />
+                        <Typography fontSize={11} color="text.secondary" sx={{ fontWeight: 500, px: 1 }}>
+                          {date}
+                        </Typography>
+                        <Box sx={{ flex: 1, height: '1px', bgcolor: 'rgba(0,0,0,0.1)' }} />
+                      </Box>
+                      
+                      {/* Messages for this date */}
+                      {dateMessages.map((msg, idx) => {
+                        const myUserId = user?.userId || user?._id;
+                        const isMe = msg.senderId === myUserId;
+                        const showAvatar = idx === 0 || dateMessages[idx - 1]?.senderId !== msg.senderId;
+                        
+                        return (
+                          <Box 
+                            key={msg._id || idx} 
+                            sx={{ 
+                              display: 'flex', 
+                              justifyContent: isMe ? 'flex-end' : 'flex-start', 
+                              alignItems: 'flex-end', 
+                              gap: 1,
+                              animation: 'slideIn 0.3s ease-out'
+                            }}
+                          >
+                            {!isMe && (
+                              showAvatar ? (
+                                <Avatar 
+                                  src={selectedGuide?.avatar} 
+                                  sx={{ width: 32, height: 32, bgcolor: '#bdbdbd' }}
+                                />
+                              ) : (
+                                <Box sx={{ width: 32 }} />
+                              )
+                            )}
+                            
+                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: isMe ? 'flex-end' : 'flex-start', maxWidth: '60%' }}>
+                              <Box sx={{
+                                bgcolor: isMe ? '#4F8A8B' : '#f0f0f0',
+                                color: isMe ? '#fff' : '#1a1a1a',
+                                px: 2,
+                                py: 1.2,
+                                borderRadius: isMe ? '16px 16px 2px 16px' : '16px 16px 16px 2px',
+                                boxShadow: isMe ? '0 2px 8px rgba(79,138,139,0.15)' : '0 2px 4px rgba(0,0,0,0.08)',
+                                transition: 'all 0.2s',
+                                wordBreak: 'break-word'
+                              }}>
+                                <Typography fontSize={15} sx={{ lineHeight: 1.4 }}>{msg.content}</Typography>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5, justifyContent: isMe ? 'flex-end' : 'flex-start' }}>
+                                  <Typography fontSize={11} sx={{ opacity: 0.7 }}>
+                                    {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                                  </Typography>
+                                  {isMe && (
+                                    readReceipts[msg._id] ? (
+                                      <Tooltip title="Read">
+                                        <DoneAllIcon sx={{ fontSize: 16, opacity: 0.9 }} />
+                                      </Tooltip>
+                                    ) : (
+                                      <Tooltip title="Sent">
+                                        <DoneIcon sx={{ fontSize: 16, opacity: 0.7 }} />
+                                      </Tooltip>
+                                    )
+                                  )}
+                                </Box>
+                              </Box>
+                            </Box>
+                            
+                            {isMe && (
+                              showAvatar ? (
+                                <Avatar 
+                                  src={user?.avatar} 
+                                  sx={{ width: 32, height: 32, bgcolor: '#bdbdbd' }}
+                                />
+                              ) : (
+                                <Box sx={{ width: 32 }} />
+                              )
+                            )}
+                          </Box>
+                        );
+                      })}
+                    </Box>
+                  ))}
+                  
+                  {/* Typing Indicator */}
+                  {Array.from(typingUsers).map(userId => userId !== (user?.userId || user?._id) && (
+                    <Box key={`typing-${userId}`} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Avatar src={selectedGuide?.avatar} sx={{ width: 32, height: 32, bgcolor: '#bdbdbd' }} />
+                      <Box sx={{
+                        bgcolor: '#f0f0f0',
+                        px: 2,
+                        py: 1,
+                        borderRadius: '16px 16px 16px 2px',
+                        display: 'flex',
+                        gap: 0.8,
+                        alignItems: 'center',
+                        minHeight: 32
+                      }}>
+                        <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#999', animation: 'bounce 0.6s infinite' }} />
+                        <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#999', animation: 'bounce 0.6s infinite 0.2s' }} />
+                        <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#999', animation: 'bounce 0.6s infinite 0.4s' }} />
+                      </Box>
+                    </Box>
+                  ))}
+                </>
+              )}
+              
               <div ref={messagesEndRef} />
             </Box>
-          )}
-        </Box>
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            bgcolor: '#fafafa',
-            p: 2,
-            borderTop: '1.5px solid #e0e0e0',
-            boxShadow: '0 1px 4px 0 rgba(76,175,80,0.04)',
-            mt: 'auto',
-          }}
-        >
-          <TextField
-            fullWidth
-            placeholder="Type your message..."
-            value={input}
-            onChange={e => setInput(e.target.value)}
-            variant="outlined"
-            size="medium"
-            sx={{ bgcolor: '#fff', borderRadius: 3, mr: 2, fontSize: 16 }}
-            onKeyDown={e => { if (e.key === 'Enter') handleSend(); }}
-            disabled={isInputDisabled || loading || !!error}
-            inputProps={{ style: { fontSize: 16, padding: '12px' } }}
-          />
-          <Button
-            variant="contained"
-            color="success"
-            sx={{ minWidth: 48, minHeight: 48, borderRadius: 2, fontWeight: 700, fontSize: 16, boxShadow: 'none', textTransform: 'none' }}
-            onClick={handleSend}
-            disabled={!input.trim() || isInputDisabled || loading || !!error}
-          >
-            Send
-          </Button>
-        </Box>
+
+            {/* Input Area */}
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'flex-end',
+                gap: 1.2,
+                bgcolor: '#ffffff',
+                p: 2,
+                borderTop: '1px solid rgba(0,0,0,0.06)',
+                boxShadow: '0 -2px 8px rgba(0,0,0,0.04)'
+              }}
+            >
+              <Tooltip title="Add emoji">
+                <IconButton
+                  size="small"
+                  onClick={(e) => setEmojiAnchorEl(e.currentTarget)}
+                  sx={{ color: '#999' }}
+                >
+                  <EmojiEmotionsIcon />
+                </IconButton>
+              </Tooltip>
+
+              <Popover
+                open={Boolean(emojiAnchorEl)}
+                anchorEl={emojiAnchorEl}
+                onClose={() => setEmojiAnchorEl(null)}
+                anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
+                transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+              >
+                <Box sx={{ p: 1.5, bgcolor: '#fff' }}>
+                  <Grid container spacing={0.5} sx={{ width: 250 }}>
+                    {EMOJI_SET.map((emoji) => (
+                      <Grid item xs={3} key={emoji}>
+                        <Box
+                          onClick={() => addEmoji(emoji)}
+                          sx={{
+                            fontSize: 24,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            p: 0.8,
+                            borderRadius: 1,
+                            transition: 'all 0.2s',
+                            '&:hover': { bgcolor: '#f0f0f0', transform: 'scale(1.2)' }
+                          }}
+                        >
+                          {emoji}
+                        </Box>
+                      </Grid>
+                    ))}
+                  </Grid>
+                </Box>
+              </Popover>
+
+              <TextField
+                fullWidth
+                placeholder="Type your message..."
+                value={input}
+                onChange={handleInputChange}
+                variant="outlined"
+                size="small"
+                multiline
+                maxRows={4}
+                disabled={isInputDisabled || loading || !!error}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSend();
+                  }
+                }}
+                sx={{
+                  '& .MuiOutlinedInput-root': {
+                    borderRadius: 2.5,
+                    bgcolor: '#f8f9fa',
+                    border: '1px solid #e9ecef',
+                    '&:hover': { borderColor: '#4F8A8B' },
+                    '&.Mui-focused': {
+                      bgcolor: '#fff',
+                      borderColor: '#4F8A8B',
+                      boxShadow: '0 0 0 3px rgba(79,138,139,0.1)'
+                    }
+                  },
+                  '& .MuiOutlinedInput-input': {
+                    fontSize: 15,
+                    '&::placeholder': { opacity: 0.6 }
+                  }
+                }}
+              />
+
+              <Tooltip title={input.trim() ? "Send" : "Type a message"}>
+                <span>
+                  <Button
+                    variant="contained"
+                    color="success"
+                    sx={{
+                      minWidth: 48,
+                      minHeight: 48,
+                      borderRadius: 2.5,
+                      fontWeight: 700,
+                      fontSize: 15,
+                      boxShadow: 'none',
+                      textTransform: 'none',
+                      background: 'linear-gradient(135deg, #4F8A8B 0%, #6BA8AC 100%)',
+                      transition: 'all 0.3s',
+                      '&:hover': { boxShadow: '0 4px 12px rgba(79,138,139,0.3)' },
+                      '&:disabled': { opacity: 0.5 }
+                    }}
+                    onClick={handleSend}
+                    disabled={!input.trim() || isInputDisabled || loading || !!error}
+                  >
+                    <SendOutlinedIcon />
+                  </Button>
+                </span>
+              </Tooltip>
+            </Box>
+          </>
+        ) : (
+          <Box sx={{ 
+            flex: 1, 
+            display: 'flex', 
+            flexDirection: 'column', 
+            alignItems: 'center', 
+            justifyContent: 'center',
+            bgcolor: '#ffffff'
+          }}>
+            <Typography variant="h6" color="text.secondary" sx={{ mb: 1 }}>👋</Typography>
+            <Typography color="text.secondary">Select a guide to start chatting</Typography>
+          </Box>
+        )}
       </Box>
     </Paper>
   );

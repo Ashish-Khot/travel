@@ -4,6 +4,7 @@ const Chat = require('../models/Chat');
 const Message = require('../models/Message');
 const Booking = require('../models/Booking');
 const { verifyToken } = require('../middleware/auth');
+const setupSocket = require('../socket/chat');
 const router = express.Router();
 
 /* =========================================================
@@ -101,6 +102,11 @@ router.post('/direct/:touristId/:guideId/message', verifyToken, async (req, res)
             content,
             isRead: false
         });
+
+        // Broadcast to other users via Socket.io
+        if (setupSocket.ioInstance) {
+            setupSocket.ioInstance.to(`chat_${chat._id}`).emit('newMessage', msg);
+        }
 
         res.json({ message: msg, chatId: chat._id });
     } catch (err) {
@@ -246,6 +252,11 @@ router.post('/:bookingId/message', verifyToken, async (req, res) => {
             content,
             isRead: false
         });
+
+        // Broadcast to other users via Socket.io
+        if (setupSocket.ioInstance) {
+            setupSocket.ioInstance.to(`chat_${chat._id}`).emit('newMessage', msg);
+        }
 
         res.json({ message: msg });
     } catch (err) {

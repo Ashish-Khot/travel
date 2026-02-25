@@ -1065,6 +1065,10 @@ export default function GuideDashboard() {
       socketRef.current = io('http://localhost:3001');
     }
     const socket = socketRef.current;
+    
+    // Emit guide online status
+    socket.emit('guideOnline', { guideId: userObj._id });
+    
     // Join guide room for real-time updates
     socket.emit('joinGuideRoom', { guideId: userObj._id });
     // Listen for booking updates

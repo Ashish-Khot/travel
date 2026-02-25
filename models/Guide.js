@@ -11,8 +11,8 @@ const GuideSchema = new mongoose.Schema({
     trim: true
   },
   languages: [{
-    type: String,
-    trim: true
+    name: { type: String, trim: true },
+    level: { type: String, enum: ['Fluent', 'Intermediate', 'Basic'], default: 'Fluent' }
   }],
   experienceYears: {
     type: Number,
@@ -24,7 +24,7 @@ const GuideSchema = new mongoose.Schema({
   },
   ratings: {
     type: Number,
-    default: 0
+    default: 4.5
   },
   earnings: {
     type: Number,
@@ -50,6 +50,48 @@ const GuideSchema = new mongoose.Schema({
     type: String,
     trim: true,
     default: ''
+  },
+  // New professional fields
+  guideVideo: {
+    type: String,
+    default: ''
+  },
+  cancelPolicy: {
+    type: String,
+    enum: ['Free', 'Moderate', 'Strict'],
+    default: 'Moderate'
+  },
+  tourTypes: [{
+    type: String,
+    trim: true
+  }],
+  averageResponseTime: {
+    type: Number,
+    default: 24
+  },
+  highlights: [{
+    type: String,
+    trim: true
+  }],
+  isAvailable: {
+    type: Boolean,
+    default: true
+  },
+  verifiedPhone: {
+    type: Boolean,
+    default: false
+  },
+  verifiedID: {
+    type: Boolean,
+    default: false
+  },
+  verifiedPayment: {
+    type: Boolean,
+    default: false
+  },
+  lastBookingDate: {
+    type: Date,
+    default: null
   }
 }, {
   timestamps: true

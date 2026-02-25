@@ -2,6 +2,9 @@ const socketio = require('socket.io');
 const Booking = require('../models/Booking');
 const Chat = require('../models/Chat');
 
+// Track online guides globally
+const onlineGuides = new Map(); // { guideId: { socketId, connectedAt } }
+
 function setupSocket(server) {
   const io = socketio(server, {
     cors: {
@@ -11,7 +14,28 @@ function setupSocket(server) {
   });
   setupSocket.ioInstance = io;
 
+  // Broadcast online guides status to all connected clients
+  const broadcastGuideStatus = (guideId, isOnline) => {
+    io.emit('guideOnlineStatus', {
+      guideId,
+      isOnline,
+      timestamp: new Date()
+    });
+  };
+
   io.on('connection', (socket) => {
+    console.log(`User connected: ${socket.id}`);
+
+    // When a guide connects
+    socket.on('guideOnline', ({ guideId }) => {
+      onlineGuides.set(guideId, {
+        socketId: socket.id,
+        connectedAt: new Date()
+      });
+      console.log(`Guide ${guideId} is ONLINE`);
+      broadcastGuideStatus(guideId, true);
+    });
+
     // For chat rooms (per Chat model, guide-tourist pair)
 
     // Join chat room by chatId (for direct chat)
@@ -19,55 +43,46 @@ function setupSocket(server) {
       const chat = await Chat.findById(chatId);
       if (chat && (chat.touristId.toString() === userId || chat.guideId.toString() === userId)) {
         socket.join(`chat_${chatId}`);
+        
+        // Check if the other user is online and emit status
+        const otherUserId = chat.touristId.toString() === userId ? chat.guideId.toString() : chat.touristId.toString();
+        const isOnline = onlineGuides.has(otherUserId);
+        socket.emit('guideOnlineStatus', {
+          guideId: otherUserId,
+          isOnline,
+          timestamp: new Date()
+        });
       }
     });
 
     // Typing indicator
-    socket.on('typing', ({ bookingId, userId }) => {
-      socket.to(`chat_${bookingId}`).emit('typing', { userId });
+    socket.on('typing', ({ chatId, userId }) => {
+      socket.to(`chat_${chatId}`).emit('userTyping', { userId });
+    });
+
+    // Stop typing indicator
+    socket.on('stopTyping', ({ chatId, userId }) => {
+      socket.to(`chat_${chatId}`).emit('userStoppedTyping', { userId });
     });
 
     // Send chat message (with access and status enforcement)
+    // Socket event for receiving messages (for backward compatibility / mobile clients)
+    // Note: Messages are primarily created via REST API which broadcasts them
     socket.on('chatMessage', async ({ chatId, senderId, content, messageType = 'TEXT', senderRole }) => {
-      const chat = await Chat.findById(chatId);
-      if (!chat) return;
-      if (![chat.touristId.toString(), chat.guideId.toString()].includes(senderId)) return;
-      // Content filter
-      const containsPersonalInfo = (content) => {
-        const emailRegex = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
-        const phoneRegex = /\b\d{10,}\b/;
-        const urlRegex = /(https?:\/\/[^\s]+)/g;
-        return emailRegex.test(content) || phoneRegex.test(content) || urlRegex.test(content);
-      };
-      if (containsPersonalInfo(content)) return;
-      // Rate limiting (max 5 messages in 10s)
-      const Message = require('../models/Message');
-      const since = require('moment')().subtract(10, 'seconds').toDate();
-      const recentCount = await Message.countDocuments({
-        chatId: chat._id,
-        senderId,
-        createdAt: { $gte: since }
-      });
-      if (recentCount >= 5) return;
-      // Save message
-      const msg = await Message.create({
-        chatId: chat._id,
-        senderId,
-        senderRole,
-        messageType,
-        content,
-        isRead: false
-      });
-      io.to(`chat_${chatId}`).emit('newMessage', msg);
+      // This handler is kept for backward compatibility but primarily
+      // messages are created via REST API endpoint which broadcasts via socket
+      // To prevent duplicates, we don't create here - API handles it
+      console.log('[SOCKET] chatMessage received but creation handled by API');
     });
 
-    // Read receipt
-    socket.on('readMessages', async ({ bookingId, userId }) => {
-      const chat = await Chat.findOne({ bookingId });
-      if (!chat) return;
+    // Message read receipt
+    socket.on('messageRead', async ({ chatId, messageId }) => {
       const Message = require('../models/Message');
-      await Message.updateMany({ chatId: chat._id, isRead: false, senderId: { $ne: userId } }, { isRead: true });
-      io.to(`chat_${bookingId}`).emit('messagesRead', { userId });
+      await Message.findByIdAndUpdate(messageId, { isRead: true, readAt: new Date() });
+      io.to(`chat_${chatId}`).emit('messageRead', { 
+        messageId, 
+        readAt: new Date() 
+      });
     });
 
     // For guide dashboard real-time booking updates
@@ -83,6 +98,21 @@ function setupSocket(server) {
         socket.join(`tourist_${touristId}`);
       }
     });
+
+    // When user disconnects
+    socket.on('disconnect', () => {
+      console.log(`User disconnected: ${socket.id}`);
+      
+      // Find if this was a guide and mark as offline
+      for (let [guideId, data] of onlineGuides.entries()) {
+        if (data.socketId === socket.id) {
+          onlineGuides.delete(guideId);
+          console.log(`Guide ${guideId} is OFFLINE`);
+          broadcastGuideStatus(guideId, false);
+          break;
+        }
+      }
+    });
   });
 
   // Expose a function to emit booking updates to a guide
@@ -93,6 +123,11 @@ function setupSocket(server) {
     if (booking && booking.touristId) {
       io.to(`tourist_${booking.touristId.toString()}`).emit('bookingUpdate', { touristId: booking.touristId.toString(), booking });
     }
+  };
+
+  // Get all online guides
+  io.getOnlineGuides = () => {
+    return Array.from(onlineGuides.keys());
   };
 }
 
