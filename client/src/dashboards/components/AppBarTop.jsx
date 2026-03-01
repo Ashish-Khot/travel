@@ -52,7 +52,7 @@ const StyledInputBase = styled(InputBase)(({ theme }) => ({
   },
 }));
 
-export default function AppBarTop({ user }) {
+export default function AppBarTop({ user, onActionComplete }) {
   const [anchorEl, setAnchorEl] = React.useState(null);
 
   const handleMenu = (event) => {
@@ -79,7 +79,7 @@ export default function AppBarTop({ user }) {
           />
         </Search>
         <div style={{ flexGrow: 1 }} />
-        <NotificationPanel />
+        <NotificationPanel onActionComplete={onActionComplete} />
         <IconButton onClick={handleMenu} sx={{ ml: 2 }}>
           <Avatar alt={user?.name || 'User'} src={user?.avatar} />
         </IconButton>

@@ -6,68 +6,130 @@ import Avatar from '@mui/material/Avatar';
 import Button from '@mui/material/Button';
 import TextField from '@mui/material/TextField';
 import Rating from '@mui/material/Rating';
+import Alert from '@mui/material/Alert';
+import Chip from '@mui/material/Chip';
+import CircularProgress from '@mui/material/CircularProgress';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import api from '../../api';
 
-export default function ReviewsPanel() {
+export default function ReviewsPanel({ refreshTrigger = 0 }) {
   const [guides, setGuides] = useState([]);
   const [selectedGuide, setSelectedGuide] = useState(null);
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
   const [search, setSearch] = useState('');
   const [reviews, setReviews] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [availableToReview, setAvailableToReview] = useState(false);
+  const [isFetching, setIsFetching] = useState(false);
 
-  // Fetch only booked guides for this tourist
+  // Fetch guides where tour is completed and review request is accepted
   useEffect(() => {
-    async function fetchBookedGuides() {
-      try {
-        const user = JSON.parse(localStorage.getItem('user') || '{}');
-        if (!user._id) {
-          setGuides([]);
-          return;
-        }
-        // Get bookings for this tourist
-        const bookingsRes = await api.get(`/booking/tourist/${user._id}`);
-        const bookings = bookingsRes.data.bookings || [];
-        // Only consider bookings that are confirmed/approved and review request accepted (or legacy logic)
-        const eligibleBookings = bookings.filter(b => (
-          (b.status === 'confirmed' || b.status === 'approved') &&
-          (
-            // If review request system is used, only allow if accepted
-            (b.reviewRequestSent ? b.reviewRequestStatus === 'accepted' : true)
-          )
-        ));
-        // Extract unique guide userIds from eligible bookings
-        const guideUserIds = [...new Set(eligibleBookings.map(b => b.guideId?._id || b.guideId))];
-        if (guideUserIds.length === 0) {
-          setGuides([]);
-          return;
-        }
-        // Get all guides (to get their info)
-        const guidesRes = await api.get('/guide');
-        const allGuides = guidesRes.data.guides || [];
-        // Filter only guides that are in the user's eligible bookings
-        const realGuides = allGuides
-          .filter(g => {
-            // Always compare as string
-            const guideUserId = (g.userId?._id || g.userId || '').toString();
-            return guideUserIds.map(id => id.toString()).includes(guideUserId);
-          })
-          .map(g => ({
+    fetchBookedGuides();
+  }, [refreshTrigger]);
+
+  const fetchBookedGuides = async () => {
+    setIsFetching(true);
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      if (!user._id) {
+        setGuides([]);
+        setAvailableToReview(false);
+        setIsFetching(false);
+        return;
+      }
+      
+      console.log('[ReviewsPanel] Fetching booked guides for tourist:', user._id);
+      
+      // Get bookings for this tourist
+      const bookingsRes = await api.get(`/booking/tourist/${user._id}`);
+      const bookings = bookingsRes.data.bookings || [];
+      
+      console.log('[ReviewsPanel] All bookings:', bookings.map(b => ({
+        _id: b._id,
+        status: b.status,
+        reviewRequestSent: b.reviewRequestSent,
+        reviewRequestStatus: b.reviewRequestStatus,
+        reviewSubmitted: b.reviewSubmitted,
+        guideName: b.guideId?.name || 'Unknown'
+      })));
+      
+      // Only consider completed bookings where tourist accepted review request
+      const eligibleBookings = bookings.filter(b => 
+        b.status === 'completed' && 
+        b.reviewRequestSent && 
+        b.reviewRequestStatus === 'accepted' &&
+        !b.reviewSubmitted
+      );
+      
+      console.log('[ReviewsPanel] Eligible bookings after filter:', eligibleBookings.length);
+      
+      if (eligibleBookings.length === 0) {
+        console.log('[ReviewsPanel] No eligible guides found');
+        setGuides([]);
+        setSelectedGuide(null);
+        setAvailableToReview(false);
+        setIsFetching(false);
+        return;
+      }
+      
+      // Extract unique guide IDs from eligible bookings
+      const guideUserIds = [...new Set(eligibleBookings.map(b => {
+        const guideId = b.guideId?._id || b.guideId;
+        return typeof guideId === 'string' ? guideId : guideId?.toString();
+      }))];
+      
+      console.log('[ReviewsPanel] Unique guide IDs:', guideUserIds);
+      
+      // Get all guides
+      const guidesRes = await api.get('/guide');
+      const allGuides = guidesRes.data.guides || [];
+      
+      console.log('[ReviewsPanel] All guides fetched:', allGuides.length);
+      
+      // Filter only guides that are in the user's eligible bookings
+      const realGuides = allGuides
+        .filter(g => {
+          const guideUserId = (g.userId?._id || g.userId || '').toString();
+          return guideUserIds.some(id => id.toString() === guideUserId);
+        })
+        .map(g => {
+          const booking = eligibleBookings.find(b => {
+            const bGuideId = (b.guideId?._id || b.guideId || '').toString();
+            const gUserId = (g.userId?._id || g.userId || '').toString();
+            return bGuideId === gUserId;
+          });
+          return {
             _id: g._id,
             userId: (g.userId?._id || g.userId || '').toString(),
-            name: g.userId?.name,
-            avatar: g.userId?.avatar || 'https://randomuser.me/api/portraits/men/1.jpg',
+            name: g.userId?.name || g.name,
+            avatar: g.userId?.avatar || g.avatar || 'https://randomuser.me/api/portraits/men/1.jpg',
             rating: g.ratings || 0,
-            reviews: 0 // will update after fetching reviews
-          }));
-        setGuides(realGuides);
-        if (realGuides.length > 0) setSelectedGuide(realGuides[0]);
-      } catch (err) {
-        setGuides([]);
+            reviews: 0,
+            bookingId: booking?._id,
+            destination: booking?.destination || 'Tour'
+          };
+        });
+      
+      console.log('[ReviewsPanel] Eligible guides found:', realGuides.length, realGuides);
+      
+      setGuides(realGuides);
+      setAvailableToReview(realGuides.length > 0);
+      
+      if (realGuides.length > 0) {
+        setSelectedGuide(realGuides[0]);
+      } else {
+        setSelectedGuide(null);
       }
+      
+    } catch (err) {
+      console.error('[ReviewsPanel] Error fetching booked guides:', err);
+      setGuides([]);
+      setAvailableToReview(false);
+    } finally {
+      setIsFetching(false);
     }
-    fetchBookedGuides();
-  }, []);
+  };
 
   // Fetch reviews for selected guide
   useEffect(() => {
@@ -77,149 +139,267 @@ export default function ReviewsPanel() {
         const res = await api.get(`/review/guide/${selectedGuide.userId}/reviews`);
         setReviews(res.data.reviews || []);
       } catch (err) {
+        console.error('[ReviewsPanel] Error fetching reviews:', err);
         setReviews([]);
       }
     }
     fetchReviews();
   }, [selectedGuide]);
 
-  const handleSelectGuide = (guide) => {
-    setSelectedGuide(guide);
-    setRating(0);
-    setReview('');
-  };
-
   const handleSubmit = async () => {
-    if (!selectedGuide || !rating || !review.trim()) return;
+    if (!selectedGuide || !rating || !review.trim()) {
+      alert('Please provide a rating and comment');
+      return;
+    }
+    
+    setLoading(true);
     try {
-      await api.post('/review', {
+      console.log('[ReviewsPanel] Submitting review:', {
         guideId: selectedGuide.userId,
-        place: '', // Optionally add a place field if needed
+        bookingId: selectedGuide.bookingId,
         rating,
         comment: review
       });
+
+      await api.post('/review', {
+        guideId: selectedGuide.userId,
+        bookingId: selectedGuide.bookingId,
+        place: selectedGuide.destination,
+        rating,
+        comment: review
+      });
+      
+      alert('✅ Review submitted successfully! Thank you for your feedback.');
+      
+      // Remove reviewed guide from list
+      const updatedGuides = guides.filter(g => g.userId !== selectedGuide.userId);
+      setGuides(updatedGuides);
       setRating(0);
       setReview('');
-      // Refresh reviews after submit
-      const res = await api.get(`/review/guide/${selectedGuide.userId}/reviews`);
-      setReviews(res.data.reviews || []);
+      
+      if (updatedGuides.length > 0) {
+        setSelectedGuide(updatedGuides[0]);
+      } else {
+        setSelectedGuide(null);
+        setAvailableToReview(false);
+      }
+      
     } catch (err) {
-      // Optionally show error message
+      console.error('[ReviewsPanel] Error submitting review:', err);
+      alert('Failed to submit review: ' + (err.response?.data?.message || err.message));
+    } finally {
+      setLoading(false);
     }
   };
 
-  // Filter guides by search
-  const filteredGuides = guides.filter(g => g.name?.toLowerCase().includes(search.toLowerCase()));
-
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      <Typography variant="h3" fontWeight={700} mb={1}>
-        Reviews & Ratings
-      </Typography>
-      <Typography variant="subtitle1" color="text.secondary" mb={3}>
-        Share your experience and read others' reviews
-      </Typography>
-      <Typography fontWeight={600} mb={1}>
-        Select a Guide to Review
-      </Typography>
-      <Box sx={{ maxWidth: 340, mb: 2 }}>
-        <TextField
-          fullWidth
-          placeholder="Search guide by name..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          size="small"
-          sx={{ bgcolor: '#fff', borderRadius: 2 }}
-        />
-      </Box>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 4 }}>
-        {filteredGuides.map((guide) => (
-          <Box
-            key={guide.name}
-            onClick={() => handleSelectGuide(guide)}
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2,
-              px: 3,
-              py: 2,
-              minWidth: 260,
-              borderRadius: 3,
-              border: selectedGuide.name === guide.name ? '2px solid #b6e7c9' : '1.5px solid #ececec',
-              bgcolor: selectedGuide.name === guide.name ? '#f6fef8' : '#fff',
-              boxShadow: selectedGuide.name === guide.name ? 2 : 0,
-              cursor: 'pointer',
-              transition: 'all 0.18s',
-            }}
-          >
-            <Avatar src={guide.avatar} alt={guide.name} sx={{ width: 44, height: 44, mr: 1 }} />
-            <Box>
-              <Typography fontWeight={600}>{guide.name}</Typography>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <Rating value={guide.rating} precision={0.1} readOnly size="small" sx={{ color: '#FFD600' }} />
-                <Typography fontSize={15} color="text.secondary" sx={{ ml: 0.5 }}>
-                  {guide.rating} ({guide.reviews})
-                </Typography>
-              </Box>
-            </Box>
-          </Box>
-        ))}
-      </Box>
-      <Box sx={{ bgcolor: '#fff', borderRadius: 3, boxShadow: 1, p: 4, maxWidth: 900 }}>
-        <Typography variant="h5" fontWeight={700} mb={2}>
-          Write a Review
-        </Typography>
-        <Typography fontWeight={600} mb={1}>
-          Rating
-        </Typography>
-        <Rating
-          value={rating}
-          onChange={(_, newValue) => setRating(newValue)}
-          size="large"
-          sx={{ color: '#FFD600', mb: 2 }}
-        />
-        <Typography fontWeight={600} mb={1}>
-          Your Review
-        </Typography>
-        <TextField
-          multiline
-          minRows={4}
-          fullWidth
-          placeholder={`Share your experience with this guide...`}
-          value={review}
-          onChange={e => setReview(e.target.value)}
-          sx={{ bgcolor: '#fcfdf8', borderRadius: 2, mb: 3 }}
-        />
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+        <Box>
+          <Typography variant="h3" fontWeight={700} mb={1}>
+            Reviews & Ratings
+          </Typography>
+          <Typography variant="subtitle1" color="text.secondary">
+            Share your experience with guides who completed your tours
+          </Typography>
+        </Box>
         <Button
-          variant="contained"
-          color="primary"
-          size="large"
-          sx={{ borderRadius: 3, px: 4, bgcolor: '#256029', '&:hover': { bgcolor: '#388e3c' } }}
-          onClick={handleSubmit}
+          startIcon={<RefreshIcon />}
+          onClick={fetchBookedGuides}
+          disabled={isFetching}
+          variant="outlined"
+          sx={{ borderRadius: 2 }}
         >
-          Submit Review
+          {isFetching ? <CircularProgress size={20} /> : 'Refresh'}
         </Button>
       </Box>
-      <Box sx={{ bgcolor: '#fff', borderRadius: 3, boxShadow: 1, p: 4, maxWidth: 900, mt: 4 }}>
-        <Typography variant="h5" fontWeight={700} mb={2}>
-          Reviews for {selectedGuide?.name}
-        </Typography>
-        {reviews.length === 0 ? (
-          <Typography color="text.secondary">No reviews yet for this guide.</Typography>
-        ) : (
-          reviews.map((r, idx) => (
-            <Box key={r._id || idx} sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, mb: 3, p: 2, borderRadius: 3, boxShadow: 1, bgcolor: '#f9f9f9' }}>
-              <Avatar src={r.userId?.avatar || ''} sx={{ width: 48, height: 48, mr: 2 }} />
-              <Box>
-                <Typography fontWeight={700}>{r.userId?.name || 'Tourist'}</Typography>
-                <Rating value={r.rating} readOnly size="small" sx={{ mb: 0.5 }} />
-                <Typography fontSize={13} color="text.secondary" sx={{ mb: 1 }}>{new Date(r.createdAt).toLocaleDateString()}</Typography>
-                <Typography fontSize={16}>{r.comment}</Typography>
+
+      {/* Loading State */}
+      {isFetching && guides.length === 0 && (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+          <CircularProgress />
+        </Box>
+      )}
+
+      {/* No Guides Available */}
+      {!isFetching && !availableToReview && (
+        <Alert severity="info" sx={{ mb: 3, borderRadius: 2 }}>
+          <Typography variant="body2" fontWeight={600} sx={{ mb: 1 }}>
+            📬 No guides available for review at this moment
+          </Typography>
+          <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 2 }}>
+            To leave a review, your tour must be completed by the guide, and you must accept the review request through your notifications. 
+          </Typography>
+          <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
+            Steps: 1️⃣ Check your notifications in the header bell icon 2️⃣ Click "Accept" on tour completion requests 3️⃣ Come back here to write reviews
+          </Typography>
+        </Alert>
+      )}
+
+      {/* Guides Available for Review */}
+      {!isFetching && availableToReview && (
+        <>
+          <Box sx={{ mb: 4, p: 3, bgcolor: '#f0fdf4', borderRadius: 2, border: '1px solid #86efac' }}>
+            <Typography variant="body2" sx={{ color: '#166534', fontWeight: 600 }}>
+              ✅ {guides.length} guide{guides.length > 1 ? 's' : ''} ready for review!
+            </Typography>
+          </Box>
+
+          <Typography fontWeight={600} mb={2} sx={{ fontSize: 16 }}>
+            📋 Select a Guide to Review
+          </Typography>
+
+          {/* Search Box */}
+          <Box sx={{ maxWidth: 340, mb: 3 }}>
+            <TextField
+              fullWidth
+              placeholder="Search guide by name..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              size="small"
+              sx={{ bgcolor: '#fff', borderRadius: 2 }}
+            />
+          </Box>
+
+          {/* Guide Selection Cards */}
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 4 }}>
+            {guides
+              .filter(g => g.name?.toLowerCase().includes(search.toLowerCase()))
+              .map((guide) => (
+                <Box
+                  key={guide.userId}
+                  onClick={() => {
+                    setSelectedGuide(guide);
+                    setRating(0);
+                    setReview('');
+                  }}
+                  sx={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 1.5,
+                    px: 3,
+                    py: 2.5,
+                    minWidth: 200,
+                    borderRadius: 3,
+                    border: selectedGuide?.userId === guide.userId ? '2px solid #10b981' : '1.5px solid #ececec',
+                    bgcolor: selectedGuide?.userId === guide.userId ? '#f0fdf4' : '#fff',
+                    boxShadow: selectedGuide?.userId === guide.userId ? 2 : 0,
+                    cursor: 'pointer',
+                    transition: 'all 0.18s',
+                    '&:hover': {
+                      borderColor: '#10b981',
+                      boxShadow: 1
+                    }
+                  }}
+                >
+                  <Avatar src={guide.avatar} alt={guide.name} sx={{ width: 56, height: 56 }} />
+                  <Typography fontWeight={700} textAlign="center">{guide.name}</Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    <Rating value={guide.rating} precision={0.1} readOnly size="small" sx={{ color: '#FFD600' }} />
+                    <Typography fontSize={13} color="text.secondary">
+                      {guide.rating?.toFixed(1) || '0'}
+                    </Typography>
+                  </Box>
+                </Box>
+              ))}
+          </Box>
+
+          {/* Review Form */}
+          {selectedGuide && (
+            <>
+              <Box sx={{ bgcolor: '#fff', borderRadius: 3, boxShadow: 1, p: 4, maxWidth: 900, mb: 4 }}>
+                <Typography variant="h5" fontWeight={700} mb={2}>
+                  ⭐ Write a Review for {selectedGuide.name}
+                </Typography>
+                
+                <Box sx={{ mb: 3, p: 2, bgcolor: '#f0fdf4', borderRadius: 2, border: '1px solid #86efac' }}>
+                  <Typography variant="body2" sx={{ color: '#166534' }}>
+                    ✅ Tour: <strong>{selectedGuide.destination}</strong> <br/>
+                    Your honest feedback helps guides improve and helps other tourists make informed decisions.
+                  </Typography>
+                </Box>
+
+                <Typography fontWeight={600} mb={2}>
+                  ⭐ Rating
+                </Typography>
+                <Rating
+                  value={rating}
+                  onChange={(_, newValue) => setRating(newValue)}
+                  size="large"
+                  sx={{ color: '#FFD600', mb: 3 }}
+                />
+
+                <Typography fontWeight={600} mb={2}>
+                  💬 Your Review
+                </Typography>
+                <TextField
+                  multiline
+                  minRows={4}
+                  fullWidth
+                  placeholder={`Share your experience with this guide...`}
+                  value={review}
+                  onChange={e => setReview(e.target.value)}
+                  sx={{ bgcolor: '#fcfdf8', borderRadius: 2, mb: 3 }}
+                />
+
+                <Box sx={{ display: 'flex', gap: 2 }}>
+                  <Button
+                    variant="contained"
+                    color="primary"
+                    size="large"
+                    disabled={loading || !rating || !review.trim()}
+                    sx={{ borderRadius: 3, px: 4, bgcolor: '#10b981', '&:hover': { bgcolor: '#059669' } }}
+                    onClick={handleSubmit}
+                  >
+                    {loading ? 'Submitting...' : 'Submit Review'}
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    size="large"
+                    sx={{ borderRadius: 3, px: 4 }}
+                    onClick={() => {
+                      setSelectedGuide(null);
+                      setRating(0);
+                      setReview('');
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </Box>
               </Box>
+            </>
+          )}
+
+          {/* Reviews Display */}
+          {selectedGuide && (
+            <Box sx={{ bgcolor: '#fff', borderRadius: 3, boxShadow: 1, p: 4, maxWidth: 900 }}>
+              <Typography variant="h5" fontWeight={700} mb={3}>
+                📝 Reviews for {selectedGuide.name}
+              </Typography>
+              {reviews.length === 0 ? (
+                <Typography color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                  No reviews yet for this guide. Be the first to review!
+                </Typography>
+              ) : (
+                reviews.map((r, idx) => (
+                  <Box key={r._id || idx} sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, mb: 3, p: 2, borderRadius: 3, boxShadow: 1, bgcolor: '#f9f9f9' }}>
+                    <Avatar src={r.userId?.avatar || ''} sx={{ width: 48, height: 48 }} />
+                    <Box sx={{ flex: 1 }}>
+                      <Typography fontWeight={700}>{r.userId?.name || 'Tourist'}</Typography>
+                      <Rating value={r.rating} readOnly size="small" sx={{ mb: 0.5 }} />
+                      <Typography fontSize={12} color="text.secondary" sx={{ mb: 1 }}>
+                        {new Date(r.createdAt).toLocaleDateString()}
+                      </Typography>
+                      <Typography fontSize={15}>{r.comment}</Typography>
+                    </Box>
+                  </Box>
+                ))
+              )}
             </Box>
-          ))
-        )}
-      </Box>
+          )}
+        </>
+      )}
     </Box>
   );
 }

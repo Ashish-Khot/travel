@@ -53,6 +53,9 @@ const BookingSchema = new mongoose.Schema({
   reviewRequestSent: { type: Boolean, default: false },
   reviewRequestMessage: { type: String, default: '' },
   reviewRequestStatus: { type: String, enum: ['accepted', 'declined', ''], default: '' },
+  touristDeclineMessage: { type: String, default: '' }, // Message from tourist when declining
+  canLeaveReview: { type: Boolean, default: false }, // Can only leave review after accepting
+  reviewSubmitted: { type: Boolean, default: false }, // Review has been submitted
   messages: [MessageSchema]
 }, {
   timestamps: true

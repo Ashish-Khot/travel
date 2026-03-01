@@ -164,4 +164,72 @@ router.get('/guide/:userId', async (req, res) => {
   }
 });
 
+// Guide marks tour as completed and sends review request
+router.post('/complete/:id', verifyToken, authorizeRoles('guide'), async (req, res) => {
+  try {
+    const { message } = req.body;
+    console.log('[BOOKING/COMPLETE] User:', { userId: req.user.userId, role: req.user.role, bookingId: req.params.id });
+    
+    const booking = await Booking.findById(req.params.id).populate('touristId').populate('guideId');
+    
+    if (!booking) {
+      console.log('[BOOKING/COMPLETE] Booking not found:', req.params.id);
+      return res.status(404).json({ message: 'Booking not found' });
+    }
+    
+    console.log('[BOOKING/COMPLETE] Booking found:', {
+      guideId: booking.guideId?._id?.toString(),
+      userId: req.user.userId
+    });
+    
+    // Verify this is the guide's booking
+    const bookingGuideId = booking.guideId?._id?.toString() || booking.guideId?.toString();
+    if (bookingGuideId !== req.user.userId) {
+      console.log('[BOOKING/COMPLETE] Authorization failed:', { bookingGuideId, userId: req.user.userId });
+      return res.status(403).json({ message: 'Forbidden - You are not the guide for this booking' });
+    }
+    
+    // Mark as completed
+    booking.status = 'completed';
+    booking.reviewRequestSent = true;
+    booking.reviewRequestMessage = message || 'Thank you for completing this tour. Please leave a review!';
+    booking.reviewRequestStatus = '';
+    await booking.save();
+    
+    console.log('[BOOKING/COMPLETE] Booking marked as completed');
+    
+    // Also send a notification using the notifications API
+    try {
+      const notificationsModule = require('./notifications');
+      const notifications = notificationsModule.notifications || [];
+      
+      const guideName = booking.guideId?.name || 'Guide';
+      const touristId = booking.touristId?._id?.toString() || booking.touristId?.toString();
+      const guideId = booking.guideId?._id?.toString() || booking.guideId?.toString();
+      
+      const notification = {
+        id: `${Date.now()}_${booking._id}`,
+        touristId: touristId,
+        guideName: guideName,
+        tourName: booking.destination,
+        message: message || 'Tour is completed. Please confirm and leave a review.',
+        bookingId: booking._id.toString(),
+        status: 'pending',
+        guideId: guideId,
+        createdAt: new Date()
+      };
+      
+      notifications.push(notification);
+      console.log('[BOOKING] Created and sent notification:', notification);
+    } catch (e) {
+      console.log('[BOOKING] Could not create notification via module:', e.message);
+    }
+    
+    res.json({ message: 'Tour marked as completed, review request sent', booking });
+  } catch (err) {
+    console.log('[DEBUG] Error completing tour:', err);
+    res.status(500).json({ message: 'Server error', error: err.message });
+  }
+});
+
 module.exports = router;

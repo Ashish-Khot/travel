@@ -36,9 +36,15 @@ function TouristDashboard() {
   const [selectedTab, setSelectedTab] = useState('Dashboard');
   const [weatherModal, setWeatherModal] = useState(false);
   const [travelogueSubTab, setTravelogueSubTab] = useState('create');
+  const [reviewsRefreshTrigger, setReviewsRefreshTrigger] = useState(0);
 
   // Responsive sidebar toggle
   const handleSidebarToggle = () => setSidebarOpen((open) => !open);
+
+  // Callback to refresh ReviewsPanel after tourist accepts review request
+  const handleReviewsRefresh = () => {
+    setReviewsRefreshTrigger(prev => prev + 1);
+  };
 
   // Sidebar navigation items
   const navItems = [
@@ -59,7 +65,7 @@ function TouristDashboard() {
     <ThemeProvider theme={theme('light')}>
       <CssBaseline />
       {/* AppBar */}
-      <AppBarTop user={user} />
+      <AppBarTop user={user} onActionComplete={handleReviewsRefresh} />
       <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
         {/* Sidebar Navigation */}
         <SidebarNav
@@ -103,7 +109,7 @@ function TouristDashboard() {
           {selectedTab === 'Explore Guides' && <ExploreGuides />}
           {selectedTab === 'My Bookings' && <MyBookings />}
           {selectedTab === 'Chat' && <ChatPanel />}
-          {selectedTab === 'Reviews' && <ReviewsPanel />}
+          {selectedTab === 'Reviews' && <ReviewsPanel refreshTrigger={reviewsRefreshTrigger} />}
           {selectedTab === 'Travelogue' && (
             <Box>
               {/* Travelogue Sub-tabs */}

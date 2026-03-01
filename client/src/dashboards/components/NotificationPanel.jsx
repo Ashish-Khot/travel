@@ -20,7 +20,7 @@ import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import Divider from '@mui/material/Divider';
 import api from '../../api';
 
-export default function NotificationPanel() {
+export default function NotificationPanel({ onActionComplete }) {
   const [notifications, setNotifications] = useState([]);
   const [anchorEl, setAnchorEl] = useState(null);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
@@ -85,6 +85,12 @@ export default function NotificationPanel() {
         message: `You have ${actionText} the tour completion.`, 
         severity: selectedNotif.action === 'accept' ? 'success' : 'info' 
       });
+      
+      // Trigger parent refresh to update ReviewsPanel
+      if (onActionComplete) {
+        console.log('[NotificationPanel] Calling onActionComplete callback');
+        onActionComplete();
+      }
     } catch (err) {
       console.error('[NotificationPanel] Failed to send reply:', err);
       setSnackbar({ 

@@ -24,6 +24,7 @@
     "multer": "^2.0.2",
     "node-fetch": "^2.7.0",
     "nodemailer": "^7.0.12",
+    "profanity-detector": "^1.1.1",
     "react-router-dom": "^7.12.0",
     "socket.io": "^4.8.3"
   },

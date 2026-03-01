@@ -12,15 +12,33 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import Avatar from '@mui/material/Avatar';
 import Chip from '@mui/material/Chip';
+import Rating from '@mui/material/Rating';
+import TextField from '@mui/material/TextField';
+import Stepper from '@mui/material/Stepper';
+import Step from '@mui/material/Step';
+import StepLabel from '@mui/material/StepLabel';
 import api from '../../api';
 
-export default function TouristNotifications({ onReview }) {
+export default function TouristNotifications({ onReview, onActionComplete }) {
   const [notifications, setNotifications] = useState([]);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   const [replyDialogOpen, setReplyDialogOpen] = useState(false);
   const [selectedNotif, setSelectedNotif] = useState(null);
   const [replyValue, setReplyValue] = useState('');
   const [loading, setLoading] = useState(false);
+  
+  // Review form states
+  const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
+  const [reviewStep, setReviewStep] = useState(0); // 0: confirmation, 1: form
+  const [reviewForm, setReviewForm] = useState({
+    rating: 0,
+    comment: '',
+    place: ''
+  });
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [currentBookingId, setCurrentBookingId] = useState(null);
+  const [currentGuideId, setCurrentGuideId] = useState(null);
+  const [declineMessage, setDeclineMessage] = useState('');
 
   useEffect(() => {
     fetchNotifications();
@@ -40,45 +58,142 @@ export default function TouristNotifications({ onReview }) {
     }
   };
 
-  const handleReplyClick = (notif, action) => {
-    setSelectedNotif({ ...notif, action });
-    setReplyValue('');
+  const handleDeclineClick = (notif) => {
+    setSelectedNotif({ ...notif, action: 'decline' });
+    setDeclineMessage('');
     setReplyDialogOpen(true);
   };
 
-  const handleSendReply = async () => {
+  const handleAcceptClick = (notif) => {
+    setSelectedNotif(notif);
+    setCurrentBookingId(notif.bookingId);
+    setCurrentGuideId(notif.guideId);
+    setReviewStep(0);
+    setReviewForm({ rating: 0, comment: '', place: '' });
+    setReviewDialogOpen(true);
+  };
+
+  const handleSendDecline = async () => {
     setLoading(true);
     try {
-      console.log('[TouristNotifications] Sending reply:', {
+      console.log('[TouristNotifications] Sending decline response:', {
         notificationId: selectedNotif.id,
-        action: selectedNotif.action,
-        message: replyValue
+        action: 'decline',
+        message: declineMessage
       });
       
       await api.post('/notifications/tourist/respond', {
         notificationId: selectedNotif.id,
-        action: selectedNotif.action,
-        message: replyValue
+        action: 'decline',
+        message: declineMessage || 'I prefer not to leave a review at this time.'
       });
       
       setNotifications((prev) => prev.filter((n) => n.id !== selectedNotif.id));
       setReplyDialogOpen(false);
-      
-      const actionText = selectedNotif.action === 'accept' ? 'confirmed' : 'declined';
       setSnackbar({ 
         open: true, 
-        message: `You have ${actionText} the tour completion.`, 
-        severity: selectedNotif.action === 'accept' ? 'success' : 'info' 
+        message: 'You have declined to leave a review. The guide has been notified.',
+        severity: 'info' 
       });
+      
+      // Trigger parent refresh
+      if (onActionComplete) {
+        console.log('[TouristNotifications] Calling onActionComplete callback after decline');
+        onActionComplete();
+      }
     } catch (err) {
-      console.error('[TouristNotifications] Failed to send reply:', err);
+      console.error('[TouristNotifications] Failed to send decline:', err);
       setSnackbar({ 
         open: true, 
-        message: 'Failed to respond to notification: ' + (err.response?.data?.error || err.message), 
+        message: 'Failed to respond: ' + (err.response?.data?.error || err.message), 
         severity: 'error' 
       });
     }
     setLoading(false);
+  };
+
+  const handleAcceptTour = async () => {
+    setLoading(true);
+    try {
+      console.log('[TouristNotifications] Accepting tour completion');
+      
+      await api.post('/notifications/tourist/respond', {
+        notificationId: selectedNotif.id,
+        action: 'accept',
+        message: 'I confirm the tour is complete'
+      });
+      
+      setReviewStep(1); // Move to form step
+      setSnackbar({
+        open: true,
+        message: 'Thank you! Please share your review below.',
+        severity: 'success'
+      });
+      
+      // Trigger parent refresh to update ReviewsPanel
+      if (onActionComplete) {
+        console.log('[TouristNotifications] Calling onActionComplete callback');
+        onActionComplete();
+      }
+    } catch (err) {
+      console.error('[TouristNotifications] Failed to accept tour:', err);
+      setSnackbar({
+        open: true,
+        message: 'Failed to confirm: ' + (err.response?.data?.error || err.message),
+        severity: 'error'
+      });
+    }
+    setLoading(false);
+  };
+
+  const handleSubmitReview = async () => {
+    if (reviewForm.rating === 0 || !reviewForm.comment.trim()) {
+      setSnackbar({
+        open: true,
+        message: 'Please provide a rating and comment',
+        severity: 'warning'
+      });
+      return;
+    }
+
+    setReviewSubmitting(true);
+    try {
+      console.log('[TouristNotifications] Submitting review:', {
+        bookingId: currentBookingId,
+        ...reviewForm
+      });
+      
+      await api.post('/review', {
+        guideId: currentGuideId,
+        bookingId: currentBookingId,
+        place: reviewForm.place || selectedNotif.tourName,
+        rating: reviewForm.rating,
+        comment: reviewForm.comment
+      });
+      
+      setNotifications((prev) => prev.filter((n) => n.id !== selectedNotif.id));
+      setReviewDialogOpen(false);
+      setReviewStep(0);
+      setReviewForm({ rating: 0, comment: '', place: '' });
+      
+      setSnackbar({
+        open: true,
+        message: 'Review submitted successfully! Thank you for your feedback.',
+        severity: 'success'
+      });
+      
+      if (onReview) {
+        onReview();
+      }
+    } catch (err) {
+      console.error('[TouristNotifications] Failed to submit review:', err);
+      setSnackbar({
+        open: true,
+        message: 'Failed to submit review: ' + (err.response?.data?.message || err.message),
+        severity: 'error'
+      });
+    }
+    setReviewSubmitting(false);
   };
 
   return (
@@ -179,7 +294,7 @@ export default function TouristNotifications({ onReview }) {
                       bgcolor: '#059669'
                     }
                   }}
-                  onClick={() => handleReplyClick(notif, 'accept')}
+                  onClick={() => handleAcceptClick(notif)}
                 >
                   ✅ Yes, Tour is Complete
                 </Button>
@@ -189,87 +304,66 @@ export default function TouristNotifications({ onReview }) {
                   sx={{
                     flex: 1,
                     minWidth: 150,
-                    borderColor: '#06b6d4',
-                    color: '#06b6d4',
+                    borderColor: '#ef4444',
+                    color: '#ef4444',
                     textTransform: 'none',
                     fontWeight: 700,
                     borderRadius: 2,
                     padding: '10px 20px',
                     '&:hover': {
-                      bgcolor: '#cffafe',
-                      borderColor: '#06b6d4'
+                      bgcolor: '#fee2e2',
+                      borderColor: '#ef4444'
                     }
                   }}
-                  onClick={() => handleReplyClick(notif, 'decline')}
+                  onClick={() => handleDeclineClick(notif)}
                 >
-                  ❌ Not Ready / Need Info
+                  ❌ Can't Review Now
                 </Button>
               </Stack>
 
               {/* Info Text */}
               <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
-                💡 Confirm if tour is complete to proceed to reviews, or let us know if you need more time
+                💡 Confirm if tour is complete to proceed to review, or let us know if you need more time
               </Typography>
             </Paper>
           ))}
         </Stack>
       )}
 
-      {/* Reply Dialog */}
+      {/* Decline Dialog */}
       <Dialog open={replyDialogOpen} onClose={() => setReplyDialogOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ fontWeight: 700, fontSize: 18 }}>
-          {selectedNotif?.action === 'accept' ? '✅ Confirm Tour Completion' : '❌ Explain Why Not Ready'}
+          ❌ Can't Review Right Now?
         </DialogTitle>
         <DialogContent sx={{ pt: 3 }}>
           <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 2 }}>
             Tour: <strong>{selectedNotif?.tourName}</strong> - Guide: <strong>{selectedNotif?.guideName}</strong>
           </Typography>
           
-          {selectedNotif?.action === 'accept' ? (
-            <>
-              <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
-                Please confirm that you have completed this tour with the guide and are ready to leave a review.
-              </Typography>
-              <Box sx={{ 
-                p: 2, 
-                bgcolor: '#dcfce7', 
-                borderRadius: 2, 
-                border: '1px solid #bbf7d0',
-                mb: 2 
-              }}>
-                <Typography variant="body2" color="#065f46">
-                  ✅ Review section will be available after confirmation
-                </Typography>
-              </Box>
-            </>
-          ) : (
-            <>
-              <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
-                Why are you not ready to confirm? (Optional)
-              </Typography>
-              <Box
-                component="textarea"
-                sx={{
-                  width: '100%',
-                  p: 2,
-                  border: '1px solid #e5e7eb',
-                  borderRadius: 2,
-                  fontFamily: 'inherit',
-                  fontSize: '0.9rem',
-                  resize: 'vertical',
-                  minHeight: 100,
-                  '&:focus': {
-                    outline: 'none',
-                    borderColor: '#1976d2',
-                    boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.1)'
-                  }
-                }}
-                placeholder="Let the guide know what you need..."
-                value={replyValue}
-                onChange={(e) => setReplyValue(e.target.value)}
-              />
-            </>
-          )}
+          <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
+            Let the guide know why you're not ready to review (optional):
+          </Typography>
+          <Box
+            component="textarea"
+            sx={{
+              width: '100%',
+              p: 2,
+              border: '1px solid #e5e7eb',
+              borderRadius: 2,
+              fontFamily: 'inherit',
+              fontSize: '0.9rem',
+              resize: 'vertical',
+              minHeight: 100,
+              '&:focus': {
+                outline: 'none',
+                borderColor: '#1976d2',
+                boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.1)'
+              }
+            }}
+            placeholder="Tell the guide politely (e.g., need more time to think, tour not fully completed yet, etc.)"
+            value={declineMessage}
+            onChange={(e) => setDeclineMessage(e.target.value)}
+          />
         </DialogContent>
         <DialogActions sx={{ p: 2, gap: 1 }}>
           <Button 
@@ -280,35 +374,153 @@ export default function TouristNotifications({ onReview }) {
             Cancel
           </Button>
           <Button
-            onClick={handleSendReply}
+            onClick={handleSendDecline}
             variant="contained"
             disabled={loading}
             sx={{ 
               textTransform: 'none', 
               fontWeight: 700,
               minWidth: 120,
-              bgcolor: selectedNotif?.action === 'accept' ? '#10b981' : '#ef4444',
+              bgcolor: '#ef4444',
               '&:hover': {
-                bgcolor: selectedNotif?.action === 'accept' ? '#059669' : '#dc2626'
+                bgcolor: '#dc2626'
               }
             }}
           >
-            {loading ? 'Sending...' : 'Confirm'}
+            {loading ? 'Sending...' : 'Send'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Review Dialog */}
+      <Dialog open={reviewDialogOpen} onClose={() => setReviewDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700, fontSize: 18 }}>
+          ⭐ {selectedNotif?.tourName}
+        </DialogTitle>
+        <DialogContent sx={{ pt: 3 }}>
+          {/* Stepper */}
+          <Stepper activeStep={reviewStep} sx={{ mb: 3 }}>
+            <Step>
+              <StepLabel>Confirm</StepLabel>
+            </Step>
+            <Step>
+              <StepLabel>Review</StepLabel>
+            </Step>
+          </Stepper>
+
+          {reviewStep === 0 ? (
+            // Confirmation Step
+            <Box>
+              <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 2 }}>
+                Guide: <strong>{selectedNotif?.guideName}</strong>
+              </Typography>
+              
+              <Box sx={{ 
+                p: 2.5, 
+                bgcolor: '#f0fdf4', 
+                borderRadius: 2, 
+                border: '1px solid #86efac',
+                mb: 2
+              }}>
+                <Typography variant="body2" sx={{ color: '#166534' }}>
+                  ✅ By confirming, you agree that the tour is complete and you're ready to share your feedback.
+                </Typography>
+              </Box>
+
+              <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
+                Your honest review helps the guide improve and helps other tourists make informed decisions.
+              </Typography>
+            </Box>
+          ) : (
+            // Review Form Step
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Box>
+                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+                  Rating
+                </Typography>
+                <Rating
+                  value={reviewForm.rating}
+                  onChange={(_, newValue) => setReviewForm({ ...reviewForm, rating: newValue })}
+                  size="large"
+                  sx={{ color: '#fbbf24' }}
+                />
+              </Box>
+
+              <TextField
+                label="Location/Place"
+                fullWidth
+                placeholder="e.g., Jaipur, Taj Mahal tour"
+                value={reviewForm.place}
+                onChange={(e) => setReviewForm({ ...reviewForm, place: e.target.value })}
+                size="small"
+              />
+
+              <Box>
+                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+                  Your Review
+                </Typography>
+                <TextField
+                  fullWidth
+                  multiline
+                  minRows={4}
+                  placeholder="Share your experience with this guide..."
+                  value={reviewForm.comment}
+                  onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
+                />
+              </Box>
+
+              <Box sx={{ p: 2, bgcolor: '#fef3c7', borderRadius: 2, border: '1px solid #fcd34d' }}>
+                <Typography variant="caption" sx={{ color: '#92400e' }}>
+                  💡 Tip: Be specific about what you enjoyed or what could be improved
+                </Typography>
+              </Box>
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ p: 2, gap: 1 }}>
+          <Button 
+            onClick={() => {
+              if (reviewStep === 1) {
+                setReviewStep(0);
+              } else {
+                setReviewDialogOpen(false);
+              }
+            }} 
+            disabled={loading || reviewSubmitting}
+            sx={{ textTransform: 'none', fontWeight: 600 }}
+          >
+            {reviewStep === 1 ? 'Back' : 'Cancel'}
+          </Button>
+          <Button
+            onClick={reviewStep === 0 ? handleAcceptTour : handleSubmitReview}
+            variant="contained"
+            disabled={loading || reviewSubmitting}
+            sx={{ 
+              textTransform: 'none', 
+              fontWeight: 700,
+              minWidth: 120,
+              bgcolor: '#10b981',
+              '&:hover': {
+                bgcolor: '#059669'
+              }
+            }}
+          >
+            {loading || reviewSubmitting ? 'Submitting...' : reviewStep === 0 ? 'Next' : 'Submit Review'}
           </Button>
         </DialogActions>
       </Dialog>
 
       {/* Snackbar */}
-      <Snackbar 
-        open={snackbar.open} 
-        autoHideDuration={4000} 
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={6000}
         onClose={() => setSnackbar({ ...snackbar, open: false })}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
-        <Alert 
-          onClose={() => setSnackbar({ ...snackbar, open: false })} 
-          severity={snackbar.severity} 
-          sx={{ width: '100%', fontWeight: 600 }}
+        <Alert
+          onClose={() => setSnackbar({ ...snackbar, open: false })}
+          severity={snackbar.severity}
+          sx={{ width: '100%' }}
         >
           {snackbar.message}
         </Alert>

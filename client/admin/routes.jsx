@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import AdminApp from './App';
 import DashboardOverview from './pages/DashboardOverview';
 import UserManagement from './pages/UserManagement';
+import ReviewManagement from './pages/ReviewManagement';
 import TravelogueManagement from './pages/TravelogueManagement';
 import DestinationManagement from './pages/DestinationManagement';
 import CategoryTagManagement from './pages/CategoryTagManagement';
@@ -17,6 +18,7 @@ export default function AdminRoutes() {
       <Route path="/" element={<AdminApp />}>
         <Route index element={<DashboardOverview />} />
         <Route path="users" element={<UserManagement />} />
+        <Route path="reviews" element={<ReviewManagement />} />
         <Route path="travelogues" element={<TravelogueManagement />} />
         <Route path="destinations" element={<DestinationManagement />} />
         <Route path="categories" element={<CategoryTagManagement />} />

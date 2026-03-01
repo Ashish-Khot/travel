@@ -9,11 +9,13 @@ import CommentIcon from '@mui/icons-material/Comment';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import NotificationsIcon from '@mui/icons-material/Notifications';
 import SettingsIcon from '@mui/icons-material/Settings';
+import RateReviewIcon from '@mui/icons-material/RateReview';
 import { NavLink } from 'react-router-dom';
 
 const navItems = [
   { label: 'Overview', path: '/admin', icon: <DashboardIcon /> },
   { label: 'Users', path: '/admin/users', icon: <PeopleIcon /> },
+  { label: 'Reviews', path: '/admin/reviews', icon: <RateReviewIcon /> },
   { label: 'Travelogues', path: '/admin/travelogues', icon: <BookIcon /> },
   { label: 'Destinations', path: '/admin/destinations', icon: <PlaceIcon /> },
   { label: 'Categories', path: '/admin/categories', icon: <CategoryIcon /> },

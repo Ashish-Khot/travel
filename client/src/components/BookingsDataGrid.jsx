@@ -15,7 +15,7 @@ const getStatusConfig = (status) => {
   return configs[status?.toLowerCase()] || configs.pending;
 };
 
-const BookingCard = ({ booking, isLoading, onAccept, onReject, onChat, onMessage }) => {
+const BookingCard = ({ booking, isLoading, onAccept, onReject, onChat, onMessage, onCompleteTour }) => {
   const status = booking.status?.toLowerCase() || 'pending';
   const statusConfig = getStatusConfig(status);
   
@@ -33,6 +33,7 @@ const BookingCard = ({ booking, isLoading, onAccept, onReject, onChat, onMessage
 
   const canAccept = status === 'pending';
   const canReject = status === 'pending';
+  const canCompleteTour = status === 'confirmed' || status === 'accepted';
 
   return (
     <Box
@@ -201,6 +202,34 @@ const BookingCard = ({ booking, isLoading, onAccept, onReject, onChat, onMessage
           </Button>
         )}
 
+        {/* Complete Tour Button - Only for confirmed/accepted */}
+        {canCompleteTour && (
+          <Button
+            variant="contained"
+            sx={{
+              flex: 1,
+              minWidth: 120,
+              textTransform: 'none',
+              fontWeight: 700,
+              borderRadius: 2,
+              bgcolor: '#06b6d4',
+              padding: '10px 20px',
+              boxShadow: '0 4px 12px rgba(6, 182, 212, 0.3)',
+              '&:hover': {
+                bgcolor: '#0891b2',
+                boxShadow: '0 6px 20px rgba(6, 182, 212, 0.4)'
+              },
+              '&:disabled': {
+                bgcolor: '#d1d5db'
+              }
+            }}
+            onClick={() => onCompleteTour && onCompleteTour(booking)}
+            disabled={isLoading}
+          >
+            ✓ Complete Tour
+          </Button>
+        )}
+
         {/* Chat Button */}
         <Button
           variant="outlined"
@@ -258,6 +287,10 @@ export default function BookingsDataGrid({ bookings = [], onStatusChange, onChat
   const [msgSuccess, setMsgSuccess] = React.useState(false);
   const [msgError, setMsgError] = React.useState('');
   const [msgBooking, setMsgBooking] = React.useState(null);
+  const [completeTourDialogOpen, setCompleteTourDialogOpen] = React.useState(false);
+  const [completionMessage, setCompletionMessage] = React.useState('');
+  const [completionLoading, setCompletionLoading] = React.useState(false);
+  const [completionError, setCompletionError] = React.useState('');
   const [loadingIds, setLoadingIds] = React.useState([]);
   const [filterTab, setFilterTab] = React.useState('all');
 
@@ -323,7 +356,64 @@ export default function BookingsDataGrid({ bookings = [], onStatusChange, onChat
     setMsgLoading(false);
   };
 
-  // Filter bookings
+  const handleOpenCompleteTourDialog = (booking) => {
+    setMsgBooking(booking);
+    setCompletionMessage('Thank you for booking my tour! I hope you enjoyed the experience. Please leave a review.');
+    setCompletionError('');
+    setCompleteTourDialogOpen(true);
+  };
+
+  const handleCompleteTour = async () => {
+    if (!completionMessage.trim()) {
+      setCompletionError('Please write a completion message for the tourist.');
+      return;
+    }
+    setCompletionLoading(true);
+    setCompletionError('');
+    try {
+      console.log('[BookingsDataGrid] Completing tour:', {
+        bookingId: msgBooking._id,
+        message: completionMessage
+      });
+      
+      // Get the current user/token info from localStorage
+      const userStr = localStorage.getItem('user');
+      const tokenStr = localStorage.getItem('token');
+      console.log('[BookingsDataGrid] User info:', { user: userStr ? JSON.parse(userStr) : 'none', hasToken: !!tokenStr });
+      
+      // First, mark the booking as completed
+      const completeRes = await api.post(`/booking/complete/${msgBooking._id}`, {
+        message: completionMessage
+      });
+      
+      console.log('[BookingsDataGrid] Booking marked as completed:', completeRes.data);
+      
+      // Then, send the notification to the tourist
+      const notificationRes = await api.post('/notifications/guide/complete-tour', {
+        bookingId: msgBooking._id,
+        message: completionMessage
+      });
+      
+      console.log('[BookingsDataGrid] Notification sent successfully:', notificationRes.data);
+      
+      setMsgSuccess(true);
+      setCompleteTourDialogOpen(false);
+      setCompletionMessage('');
+      setMsgBooking(null);
+      
+      // Refresh bookings to reflect the change
+      if (onStatusChange) {
+        onStatusChange();
+      }
+      
+      console.log('[DEBUG] Tour completion flow completed successfully');
+    } catch (e) {
+      console.error('[BookingsDataGrid] Failed to complete tour:', e);
+      const errorMsg = e.response?.data?.message || e.response?.data?.error || e.message;
+      setCompletionError('Failed to complete tour: ' + errorMsg);
+    }
+    setCompletionLoading(false);
+  };
   const filteredBookings = filterTab === 'all' 
     ? bookings 
     : bookings.filter(b => b.status?.toLowerCase() === filterTab);
@@ -408,6 +498,7 @@ export default function BookingsDataGrid({ bookings = [], onStatusChange, onChat
                 onReject={() => handleStatus(booking._id, 'rejected')}
                 onChat={() => onChat && onChat(booking)}
                 onMessage={() => handleOpenMsgDialog(booking)}
+                onCompleteTour={() => handleOpenCompleteTourDialog(booking)}
               />
             </Grid>
           ))
@@ -449,6 +540,54 @@ export default function BookingsDataGrid({ bookings = [], onStatusChange, onChat
             sx={{ minWidth: 100 }}
           >
             {msgLoading ? <CircularProgress size={18} color="inherit" /> : '📧 Send'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Complete Tour Dialog */}
+      <Dialog open={completeTourDialogOpen} onClose={() => setCompleteTourDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700, fontSize: 18 }}>
+          ✓ Complete Tour
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary', fontWeight: 600 }}>
+            Tourist: {msgBooking?.touristId?.name || 'Tourist'}
+          </Typography>
+          <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
+            Write a message to send with the tour completion request. The tourist will receive this notification and can then leave a review.
+          </Typography>
+          <TextField
+            autoFocus
+            multiline
+            minRows={4}
+            maxRows={8}
+            fullWidth
+            placeholder="Thank you for booking my tour! I hope you enjoyed the experience. Please leave a review."
+            value={completionMessage}
+            onChange={e => setCompletionMessage(e.target.value)}
+            disabled={completionLoading}
+            error={!!completionError}
+            helperText={completionError}
+            sx={{ mt: 2 }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ p: 2, gap: 1 }}>
+          <Button onClick={() => setCompleteTourDialogOpen(false)} disabled={completionLoading}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleCompleteTour}
+            variant="contained"
+            disabled={completionLoading}
+            sx={{ 
+              minWidth: 100,
+              bgcolor: '#06b6d4',
+              '&:hover': {
+                bgcolor: '#0891b2'
+              }
+            }}
+          >
+            {completionLoading ? <CircularProgress size={18} color="inherit" /> : '✓ Complete'}
           </Button>
         </DialogActions>
       </Dialog>

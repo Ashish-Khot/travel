@@ -1,5 +1,6 @@
 import MetricsCard from '../components/MetricsCard';
 import NavigationMenu from '../components/NavigationMenu';
+import ReviewModeration from './components/ReviewModeration';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import api from '../api';
@@ -41,7 +42,7 @@ export default function AdminDashboard() {
   return (
     <div className="min-h-screen bg-gray-50 p-8">
       <NavigationMenu
-        items={['Dashboard', 'Guides', 'Travelogues']}
+        items={['Dashboard', 'Guides', 'Travelogues', 'Reviews']}
         onSelect={setTab}
         selected={tab}
       />
@@ -76,6 +77,11 @@ export default function AdminDashboard() {
               </li>
             ))}
           </ul>
+        </motion.div>
+      )}
+      {tab === 'Reviews' && (
+        <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
+          <ReviewModeration />
         </motion.div>
       )}
     </div>

@@ -190,6 +190,9 @@ function ReviewsPage({ user, guideProfile }) {
   const [loading, setLoading] = React.useState(true);
   const [averageRating, setAverageRating] = React.useState(0);
   const [ratingDistribution, setRatingDistribution] = React.useState({ 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 });
+  const [replyingTo, setReplyingTo] = React.useState(null);
+  const [replyText, setReplyText] = React.useState('');
+  const [savingReply, setSavingReply] = React.useState(false);
 
   React.useEffect(() => {
     const fetchReviews = async () => {
@@ -232,6 +235,37 @@ function ReviewsPage({ user, guideProfile }) {
     
     if (user?._id) fetchReviews();
   }, [user, guideProfile]);
+
+  const handleReplyClick = (review) => {
+    setReplyingTo(review._id);
+    setReplyText(review.guideReply || '');
+  };
+
+  const handleSaveReply = async () => {
+    if (!replyText.trim()) {
+      alert('Reply cannot be empty');
+      return;
+    }
+
+    setSavingReply(true);
+    try {
+      const res = await api.put(`/review/${replyingTo}/reply`, { guideReply: replyText });
+      
+      // Update review in state
+      setReviews(reviews.map(r => 
+        r._id === replyingTo 
+          ? { ...r, guideReply: res.data.review.guideReply, guideReplyDate: res.data.review.guideReplyDate }
+          : r
+      ));
+      
+      setReplyingTo(null);
+      setReplyText('');
+    } catch (err) {
+      alert('Error saving reply: ' + (err.response?.data?.message || err.message));
+    } finally {
+      setSavingReply(false);
+    }
+  };
 
   if (loading) {
     return <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}><CircularProgress /></Box>;
@@ -310,22 +344,88 @@ function ReviewsPage({ user, guideProfile }) {
                   '&:hover': { boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }
                 }}
               >
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', mb: 1 }}>
-                  <Box>
+                {/* Tourist Review */}
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', mb: 2 }}>
+                  <Box sx={{ flex: 1 }}>
                     <Box sx={{ display: 'flex', gap: 0.5, mb: 0.5 }}>
                       {[...Array(5)].map((_, i) => (
                         <span key={i} style={{ color: i < review.rating ? '#fbbf24' : '#d1d5db', fontSize: 14 }}>★</span>
                       ))}
                     </Box>
                     <Typography variant="subtitle2" fontWeight={700}>{review.place || 'Unnamed Location'}</Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                      {review.userId?.name} • {new Date(review.createdAt).toLocaleDateString()}
+                    </Typography>
                   </Box>
-                  <Typography variant="caption" color="text.secondary">
-                    {new Date(review.createdAt).toLocaleDateString()}
-                  </Typography>
                 </Box>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1, lineHeight: 1.6 }}>
+                
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2, lineHeight: 1.6, pl: 0 }}>
                   {review.comment || 'No comment provided'}
                 </Typography>
+
+                {/* Guide Reply Section */}
+                {replyingTo === review._id ? (
+                  <Box sx={{ p: 2, bgcolor: '#e8f5e9', borderRadius: 1, border: '1px solid #c8e6c9' }}>
+                    <Typography variant="subtitle2" fontWeight={700} mb={1}>Your Reply</Typography>
+                    <TextField
+                      fullWidth
+                      multiline
+                      rows={3}
+                      placeholder="Write your reply to this review..."
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      sx={{ mb: 1 }}
+                    />
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                      <Button
+                        variant="contained"
+                        size="small"
+                        onClick={handleSaveReply}
+                        disabled={savingReply}
+                        sx={{ bgcolor: '#10b981', '&:hover': { bgcolor: '#059669' } }}
+                      >
+                        {savingReply ? <CircularProgress size={20} /> : 'Save Reply'}
+                      </Button>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        onClick={() => setReplyingTo(null)}
+                        disabled={savingReply}
+                      >
+                        Cancel
+                      </Button>
+                    </Box>
+                  </Box>
+                ) : (
+                  <>
+                    {review.guideReply && (
+                      <Box sx={{ p: 2, bgcolor: '#eff6ff', borderRadius: 1, border: '1px solid #bfdbfe', mb: 2 }}>
+                        <Typography variant="subtitle2" fontWeight={700} sx={{ color: '#1e40af', mb: 1 }}>
+                          Your Reply
+                        </Typography>
+                        <Typography variant="body2" sx={{ mb: 1, lineHeight: 1.6 }}>
+                          {review.guideReply}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Replied {new Date(review.guideReplyDate).toLocaleDateString()}
+                        </Typography>
+                      </Box>
+                    )}
+                    <Button
+                      size="small"
+                      variant={review.guideReply ? "outlined" : "contained"}
+                      onClick={() => handleReplyClick(review)}
+                      sx={{ 
+                        bgcolor: review.guideReply ? 'transparent' : '#dbeafe',
+                        color: review.guideReply ? '#1e40af' : '#1e40af',
+                        border: '1px solid #bfdbfe',
+                        '&:hover': { bgcolor: '#eff6ff' }
+                      }}
+                    >
+                      {review.guideReply ? '✏️ Edit Reply' : '💬 Reply to Review'}
+                    </Button>
+                  </>
+                )}
               </Box>
             ))}
           </Box>

@@ -24,6 +24,8 @@ const touristRouter = require('./routes/tourist');
 const guideAvatarRouter = require('./routes/guideAvatar');
 const opentripmapRouter = require('./routes/opentripmap');
 const hotelProfileInfoRouter = require('./routes/hotelProfileInfo');
+const reviewRouter = require('./routes/review');
+const adminReviewRouter = require('./routes/adminReview');
 
 const path = require('path');
 const app = express();
@@ -49,6 +51,7 @@ app.use('/api/admin', adminUserRouter);
 app.use('/api/adminDashboard', adminDashboardRouter);
 app.use('/api/adminGuide', adminGuideRouter);
 app.use('/api/adminTravelogue', adminTravelogueRouter);
+app.use('/api/adminReview', adminReviewRouter);
 
 // Guide routes
 app.use('/api/guide/profile', guideProfileRouter);
@@ -62,6 +65,7 @@ app.use('/api/tourist', touristRouter); // GET /:userId, PUT /:userId, POST /ava
 app.use('/api/booking', bookingRouter);
 app.use('/api/chat', chatRoutes);
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/review', reviewRouter);
 
 // Content routes
 app.use('/api/travelogue', travelogueRouter);

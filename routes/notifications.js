@@ -84,13 +84,34 @@ router.post('/tourist/respond', verifyToken, async (req, res) => {
       return res.status(403).json({ error: 'Access denied' });
     }
     
-    notif.status = action === 'accept' ? 'accepted' : 'declined';
+    const bookingId = notif.bookingId;
+    
+    // Update booking based on response
+    if (action === 'accept') {
+      // Tourist accepted tour completion - allow review
+      const booking = await Booking.findById(bookingId);
+      if (booking) {
+        booking.reviewRequestStatus = 'accepted';
+        booking.canLeaveReview = true;
+        await booking.save();
+      }
+      notif.status = 'accepted';
+    } else if (action === 'decline') {
+      // Tourist declined - save decline message
+      const booking = await Booking.findById(bookingId);
+      if (booking) {
+        booking.reviewRequestStatus = 'declined';
+        booking.touristDeclineMessage = message || 'I prefer not to leave a review at this time.';
+        await booking.save();
+      }
+      notif.status = 'declined';
+    }
+    
     notif.touristResponse = message || '';
     notif.respondedAt = new Date();
     
     console.log('[NOTIFICATIONS] Notification updated:', notif);
     
-    // Optionally, trigger review flow or notify guide here
     res.json({ success: true, notification: notif });
   } catch (err) {
     console.error('[NOTIFICATIONS] Error in /tourist/respond:', err);
@@ -98,5 +119,37 @@ router.post('/tourist/respond', verifyToken, async (req, res) => {
   }
 });
 
+// Get guide notifications (when tourist declines review)
+router.get('/guide', verifyToken, async (req, res) => {
+  try {
+    const guideId = req.user.userId.toString();
+    console.log('[NOTIFICATIONS] Fetching guide notifications for:', guideId);
+    
+    // Get all bookings where this user is the guide and tourist declined review
+    const bookings = await Booking.find({ 
+      guideId: req.user.userId,
+      reviewRequestStatus: 'declined'
+    }).populate('touristId', 'name avatar');
+    
+    const guideNotifications = bookings.map(booking => ({
+      id: `guide_${booking._id}`,
+      guideId: guideId,
+      touristName: booking.touristId?.name || 'Tourist',
+      tourName: booking.destination,
+      message: booking.touristDeclineMessage || 'The tourist declined to leave a review.',
+      bookingId: booking._id.toString(),
+      status: 'declined',
+      type: 'review_declined',
+      createdAt: booking.updatedAt
+    }));
+    
+    res.json({ notifications: guideNotifications });
+  } catch (err) {
+    console.error('[NOTIFICATIONS] Error in /guide:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
 module.exports = router;
+module.exports.notifications = notifications;
 
