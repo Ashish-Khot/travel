@@ -1,20 +1,33 @@
 import React, { useState, useEffect } from 'react';
-import { Paper, Typography, Box, Button, Card, CardContent, Grid, TextField, Select, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Dialog, DialogTitle, DialogContent, DialogActions, Chip, CircularProgress } from '@mui/material';
+import { Paper, Typography, Box, Button, Card, CardContent, Grid, TextField, Select, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Dialog, DialogTitle, DialogContent, DialogActions, Chip, CircularProgress, Checkbox, useTheme, alpha } from '@mui/material';
 import RateReviewIcon from '@mui/icons-material/RateReview';
 import DeleteIcon from '@mui/icons-material/Delete';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import RestoreIcon from '@mui/icons-material/Restore';
 import FlagIcon from '@mui/icons-material/Flag';
 import ClearIcon from '@mui/icons-material/Clear';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import { motion } from 'framer-motion';
 import api from '../../src/api';
+import { notificationManager } from '../services/notificationService';
+import { exportToCSV } from '../services/exportService';
+import BulkActionToolbar from '../components/BulkActionToolbar';
 
 const ReviewManagement = () => {
+  const theme = useTheme();
   const [reviews, setReviews] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [selectedReview, setSelectedReview] = useState(null);
   const [openModal, setOpenModal] = useState(false);
+  const [selectedReviews, setSelectedReviews] = useState(new Set());
+  const [bulkDeleteDialog, setBulkDeleteDialog] = useState(false);
+  const [bulkApproveDialog, setBulkApproveDialog] = useState(false);
+  const [bulkHideDialog, setBulkHideDialog] = useState(false);
+  const [bulkFlagDialog, setBulkFlagDialog] = useState(false);
+  const [bulkDeleteReason, setBulkDeleteReason] = useState('');
   const [filters, setFilters] = useState({
     status: '',
     hidden: '',
@@ -126,12 +139,125 @@ const ReviewManagement = () => {
   const handleRestore = async (reviewId) => {
     try {
       await api.put(`/adminReview/restore/${reviewId}`);
-      alert('✅ Review restored');
+      notificationManager.success('Review restored successfully');
       fetchReviews(pagination.page);
       fetchStats();
     } catch (error) {
-      alert('Error restoring review');
+      notificationManager.error('Error restoring review');
     }
+  };
+
+  // Bulk action handlers
+  const handleSelectReview = (reviewId) => {
+    const updated = new Set(selectedReviews);
+    if (updated.has(reviewId)) {
+      updated.delete(reviewId);
+    } else {
+      updated.add(reviewId);
+    }
+    setSelectedReviews(updated);
+  };
+
+  const handleSelectAll = () => {
+    if (selectedReviews.size === reviews.length) {
+      setSelectedReviews(new Set());
+    } else {
+      setSelectedReviews(new Set(reviews.map(r => r._id)));
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (!bulkDeleteReason.trim()) {
+      notificationManager.error('Please provide a reason for deletion');
+      return;
+    }
+    try {
+      await api.post('/adminReview/bulk-delete', {
+        reviewIds: Array.from(selectedReviews),
+        reason: bulkDeleteReason,
+      });
+      notificationManager.success(`${selectedReviews.size} reviews deleted`);
+      setSelectedReviews(new Set());
+      setBulkDeleteDialog(false);
+      setBulkDeleteReason('');
+      fetchReviews(pagination.page);
+      fetchStats();
+    } catch (error) {
+      notificationManager.error('Error deleting reviews');
+    }
+  };
+
+  const handleBulkApprove = async () => {
+    try {
+      await api.post('/adminReview/bulk-action', {
+        reviewIds: Array.from(selectedReviews),
+        action: 'approve',
+      });
+      notificationManager.success(`${selectedReviews.size} reviews approved`);
+      setSelectedReviews(new Set());
+      setBulkApproveDialog(false);
+      fetchReviews(pagination.page);
+      fetchStats();
+    } catch (error) {
+      notificationManager.error('Error approving reviews');
+    }
+  };
+
+  const handleBulkHide = async () => {
+    try {
+      await api.post('/adminReview/bulk-action', {
+        reviewIds: Array.from(selectedReviews),
+        action: 'hide',
+      });
+      notificationManager.success(`${selectedReviews.size} reviews hidden`);
+      setSelectedReviews(new Set());
+      setBulkHideDialog(false);
+      fetchReviews(pagination.page);
+      fetchStats();
+    } catch (error) {
+      notificationManager.error('Error hiding reviews');
+    }
+  };
+
+  const handleBulkFlag = async () => {
+    try {
+      await api.post('/adminReview/bulk-action', {
+        reviewIds: Array.from(selectedReviews),
+        action: 'flag',
+      });
+      notificationManager.success(`${selectedReviews.size} reviews flagged`);
+      setSelectedReviews(new Set());
+      setBulkFlagDialog(false);
+      fetchReviews(pagination.page);
+      fetchStats();
+    } catch (error) {
+      notificationManager.error('Error flagging reviews');
+    }
+  };
+
+  const handleBulkExport = () => {
+    if (selectedReviews.size === 0) {
+      notificationManager.warning('Please select reviews to export');
+      return;
+    }
+    const selectedData = reviews.filter(r => selectedReviews.has(r._id));
+    const exportData = selectedData.map(r => ({
+      'Place': r.place,
+      'Rating': r.rating,
+      'Comment': r.comment,
+      'Status': r.status,
+      'Hidden': r.isHidden ? 'Yes' : 'No',
+      'Flagged': r.aiModeration?.isFlagged ? 'Yes' : 'No',
+      'Risk Score': r.aiModeration?.confidence || 'N/A',
+      'Reviewer': r.userId?.name || 'Unknown',
+      'Date': new Date(r.createdAt).toLocaleDateString(),
+    }));
+    exportToCSV(exportData, 'reviews-export');
+    notificationManager.success('Reviews exported successfully');
+  };
+
+  const clearSelection = () => {
+    setSelectedReviews(new Set());
   };
 
   const getRiskBadgeColor = (confidence) => {
@@ -142,55 +268,67 @@ const ReviewManagement = () => {
   };
 
   return (
-    <Box sx={{ p: 2 }}>
-      <Typography variant="h4" fontWeight={700} gutterBottom sx={{ mb: 3 }}>
-        📋 Review Management
-      </Typography>
+    <Box sx={{ p: { xs: 1, md: 2 } }}>
+      <motion.div
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5 }}
+      >
+        <Typography variant="h4" fontWeight={700} gutterBottom sx={{ mb: 3 }}>
+          📋 Review Management
+        </Typography>
+      </motion.div>
 
       {/* Statistics */}
       {stats && (
-        <Grid container spacing={2} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={6} md={2.4}>
-            <Card>
-              <CardContent sx={{ textAlign: 'center' }}>
-                <Typography color="textSecondary" gutterBottom>Total Reviews</Typography>
-                <Typography variant="h5">{stats.totalReviews}</Typography>
-              </CardContent>
-            </Card>
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.1 }}
+        >
+          <Grid container spacing={2} sx={{ mb: 3 }}>
+            <Grid item xs={12} sm={6} md={2.4}>
+              <Card elevation={0} sx={{ borderRadius: 2, border: `1px solid ${alpha(theme.palette.primary.main, 0.2)}`, background: `linear-gradient(135deg, ${alpha('#3b82f6', 0.1)}, ${alpha('#3b82f6', 0.05)})` }}>
+                <CardContent sx={{ textAlign: 'center' }}>
+                  <Typography color="textSecondary" gutterBottom sx={{ fontSize: '0.875rem', fontWeight: 600 }}>Total Reviews</Typography>
+                  <Typography variant="h5" sx={{ fontWeight: 900 }}>{stats.totalReviews}</Typography>
+                </CardContent>
+              </Card>
+            </Grid>
+            <Grid item xs={12} sm={6} md={2.4}>
+              <Card elevation={0} sx={{ borderRadius: 2, border: `1px solid ${alpha('#22c55e', 0.2)}`, background: `linear-gradient(135deg, ${alpha('#22c55e', 0.1)}, ${alpha('#22c55e', 0.05)})` }}>
+                <CardContent sx={{ textAlign: 'center' }}>
+                  <Typography color="textSecondary" gutterBottom sx={{ fontSize: '0.875rem', fontWeight: 600 }}>Visible</Typography>
+                  <Typography variant="h5" sx={{ fontWeight: 900 }}>{stats.visibleReviews}</Typography>
+                </CardContent>
+              </Card>
+            </Grid>
+            <Grid item xs={12} sm={6} md={2.4}>
+              <Card elevation={0} sx={{ borderRadius: 2, border: `1px solid ${alpha('#ef4444', 0.2)}`, background: `linear-gradient(135deg, ${alpha('#ef4444', 0.1)}, ${alpha('#ef4444', 0.05)})` }}>
+                <CardContent sx={{ textAlign: 'center' }}>
+                  <Typography color="textSecondary" gutterBottom sx={{ fontSize: '0.875rem', fontWeight: 600 }}>Hidden</Typography>
+                  <Typography variant="h5" sx={{ fontWeight: 900 }}>{stats.hiddenReviews}</Typography>
+                </CardContent>
+              </Card>
+            </Grid>
+            <Grid item xs={12} sm={6} md={2.4}>
+              <Card elevation={0} sx={{ borderRadius: 2, border: `1px solid ${alpha('#fbbf24', 0.2)}`, background: `linear-gradient(135deg, ${alpha('#fbbf24', 0.1)}, ${alpha('#fbbf24', 0.05)})` }}>
+                <CardContent sx={{ textAlign: 'center' }}>
+                  <Typography color="textSecondary" gutterBottom sx={{ fontSize: '0.875rem', fontWeight: 600 }}>Flagged</Typography>
+                  <Typography variant="h5" sx={{ fontWeight: 900 }}>{stats.flaggedReviews}</Typography>
+                </CardContent>
+              </Card>
+            </Grid>
+            <Grid item xs={12} sm={6} md={2.4}>
+              <Card elevation={0} sx={{ borderRadius: 2, border: `1px solid ${alpha('#a78bfa', 0.2)}`, background: `linear-gradient(135deg, ${alpha('#a78bfa', 0.1)}, ${alpha('#a78bfa', 0.05)})` }}>
+                <CardContent sx={{ textAlign: 'center' }}>
+                  <Typography color="textSecondary" gutterBottom sx={{ fontSize: '0.875rem', fontWeight: 600 }}>Deleted</Typography>
+                  <Typography variant="h5" sx={{ fontWeight: 900 }}>{stats.deletedReviews}</Typography>
+                </CardContent>
+              </Card>
+            </Grid>
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
-            <Card sx={{ bgcolor: '#e8f5e9' }}>
-              <CardContent sx={{ textAlign: 'center' }}>
-                <Typography color="textSecondary" gutterBottom>Visible</Typography>
-                <Typography variant="h5">{stats.visibleReviews}</Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
-            <Card sx={{ bgcolor: '#ffebee' }}>
-              <CardContent sx={{ textAlign: 'center' }}>
-                <Typography color="textSecondary" gutterBottom>Hidden</Typography>
-                <Typography variant="h5">{stats.hiddenReviews}</Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
-            <Card sx={{ bgcolor: '#fff3e0' }}>
-              <CardContent sx={{ textAlign: 'center' }}>
-                <Typography color="textSecondary" gutterBottom>Flagged</Typography>
-                <Typography variant="h5">{stats.flaggedReviews}</Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
-            <Card sx={{ bgcolor: '#f3e5f5' }}>
-              <CardContent sx={{ textAlign: 'center' }}>
-                <Typography color="textSecondary" gutterBottom>Deleted</Typography>
-                <Typography variant="h5">{stats.deletedReviews}</Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-        </Grid>
+        </motion.div>
       )}
 
       {/* Action Buttons */}
@@ -265,101 +403,247 @@ const ReviewManagement = () => {
         </Grid>
       </Paper>
 
+      {/* Bulk Action Toolbar */}
+      {selectedReviews.size > 0 && (
+        <BulkActionToolbar
+          selectedCount={selectedReviews.size}
+          actions={[
+            {
+              label: 'Approve',
+              icon: CheckCircleIcon,
+              onClick: () => setBulkApproveDialog(true),
+              color: 'success',
+            },
+            {
+              label: 'Hide',
+              icon: VisibilityOffIcon,
+              onClick: () => setBulkHideDialog(true),
+              color: 'warning',
+            },
+            {
+              label: 'Flag',
+              icon: FlagIcon,
+              onClick: () => setBulkFlagDialog(true),
+              color: 'error',
+            },
+            {
+              label: 'Delete',
+              icon: DeleteIcon,
+              onClick: () => setBulkDeleteDialog(true),
+              color: 'error',
+            },
+            {
+              label: 'Export',
+              icon: FileDownloadIcon,
+              onClick: handleBulkExport,
+              color: 'primary',
+            },
+          ]}
+          onClear={clearSelection}
+        />
+      )}
+
       {/* Reviews Table */}
-      <TableContainer component={Paper} sx={{ borderRadius: 3 }}>
-        {loading ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-            <CircularProgress />
-          </Box>
-        ) : reviews.length === 0 ? (
-          <Box sx={{ p: 2, textAlign: 'center' }}>No reviews found</Box>
-        ) : (
-          <Table>
-            <TableHead sx={{ bgcolor: '#f5f5f5' }}>
-              <TableRow>
-                <TableCell><strong>Place</strong></TableCell>
-                <TableCell align="center"><strong>Rating</strong></TableCell>
-                <TableCell><strong>Comment</strong></TableCell>
-                <TableCell><strong>Status</strong></TableCell>
-                <TableCell><strong>AI Risk</strong></TableCell>
-                <TableCell align="center"><strong>Actions</strong></TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {reviews.map((review) => (
-                <TableRow key={review._id} sx={{ '&:hover': { bgcolor: '#f5f5f5' } }}>
-                  <TableCell>{review.place}</TableCell>
-                  <TableCell align="center">⭐ {review.rating}</TableCell>
-                  <TableCell sx={{ maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {review.comment?.substring(0, 60)}...
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      label={review.status}
-                      color={review.status === 'approved' ? 'success' : review.status === 'pending' ? 'warning' : 'error'}
-                      size="small"
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.4, delay: 0.2 }}
+      >
+        <TableContainer component={Paper} sx={{ borderRadius: 3, overflow: 'hidden' }}>
+          {loading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+              <CircularProgress />
+            </Box>
+          ) : reviews.length === 0 ? (
+            <Box sx={{ p: 2, textAlign: 'center' }}>No reviews found</Box>
+          ) : (
+            <Table>
+              <TableHead sx={{ bgcolor: alpha(theme.palette.primary.main, 0.1) }}>
+                <TableRow>
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      indeterminate={selectedReviews.size > 0 && selectedReviews.size < reviews.length}
+                      checked={selectedReviews.size === reviews.length && reviews.length > 0}
+                      onChange={handleSelectAll}
                     />
                   </TableCell>
-                  <TableCell>
-                    {review.aiModeration?.isFlagged ? (
-                      <Chip
-                        icon={<FlagIcon />}
-                        label={`${review.aiModeration.confidence}%`}
-                        size="small"
-                        sx={{ bgcolor: getRiskBadgeColor(review.aiModeration.confidence), color: '#fff' }}
+                  <TableCell><strong>Place</strong></TableCell>
+                  <TableCell align="center"><strong>Rating</strong></TableCell>
+                  <TableCell><strong>Comment</strong></TableCell>
+                  <TableCell><strong>Status</strong></TableCell>
+                  <TableCell><strong>AI Risk</strong></TableCell>
+                  <TableCell align="center"><strong>Actions</strong></TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {reviews.map((review) => (
+                  <TableRow
+                    key={review._id}
+                    sx={{
+                      '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.05) },
+                      bgcolor: selectedReviews.has(review._id) ? alpha(theme.palette.primary.main, 0.1) : 'transparent',
+                    }}
+                  >
+                    <TableCell padding="checkbox">
+                      <Checkbox
+                        checked={selectedReviews.has(review._id)}
+                        onChange={() => handleSelectReview(review._id)}
                       />
-                    ) : (
-                      <Chip label="Safe" color="success" size="small" variant="outlined" />
-                    )}
-                  </TableCell>
-                  <TableCell align="center">
-                    <Button
-                      size="small"
-                      onClick={() => {
-                        setSelectedReview(review);
-                        setOpenModal(true);
-                      }}
-                      variant="outlined"
-                    >
-                      View
-                    </Button>
-                    {!review.isHidden ? (
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>{review.place}</TableCell>
+                    <TableCell align="center">⭐ {review.rating}</TableCell>
+                    <TableCell sx={{ maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {review.comment?.substring(0, 60)}...
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        label={review.status}
+                        color={review.status === 'approved' ? 'success' : review.status === 'pending' ? 'warning' : 'error'}
+                        size="small"
+                      />
+                    </TableCell>
+                    <TableCell>
+                      {review.aiModeration?.isFlagged ? (
+                        <Chip
+                          icon={<FlagIcon />}
+                          label={`${review.aiModeration.confidence}%`}
+                          size="small"
+                          sx={{ bgcolor: getRiskBadgeColor(review.aiModeration.confidence), color: '#fff' }}
+                        />
+                      ) : (
+                        <Chip label="Safe" color="success" size="small" variant="outlined" />
+                      )}
+                    </TableCell>
+                    <TableCell align="center">
+                      <Button
+                        size="small"
+                        onClick={() => {
+                          setSelectedReview(review);
+                          setOpenModal(true);
+                        }}
+                        variant="outlined"
+                      >
+                        View
+                      </Button>
+                      {!review.isHidden ? (
+                        <Button
+                          size="small"
+                          color="error"
+                          onClick={() => handleHide(review._id)}
+                          sx={{ ml: 1 }}
+                          startIcon={<VisibilityOffIcon />}
+                        >
+                          Hide
+                        </Button>
+                      ) : (
+                        <Button
+                          size="small"
+                          color="success"
+                          onClick={() => handleUnhide(review._id)}
+                          sx={{ ml: 1 }}
+                          startIcon={<RestoreIcon />}
+                        >
+                          Show
+                        </Button>
+                      )}
                       <Button
                         size="small"
                         color="error"
-                        onClick={() => handleHide(review._id)}
+                        onClick={() => handleDelete(review._id)}
                         sx={{ ml: 1 }}
-                        startIcon={<VisibilityOffIcon />}
+                        startIcon={<DeleteIcon />}
                       >
-                        Hide
+                        Delete
                       </Button>
-                    ) : (
-                      <Button
-                        size="small"
-                        color="success"
-                        onClick={() => handleUnhide(review._id)}
-                        sx={{ ml: 1 }}
-                        startIcon={<RestoreIcon />}
-                      >
-                        Show
-                      </Button>
-                    )}
-                    <Button
-                      size="small"
-                      color="error"
-                      onClick={() => handleDelete(review._id)}
-                      sx={{ ml: 1 }}
-                      startIcon={<DeleteIcon />}
-                    >
-                      Delete
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </TableContainer>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TableContainer>
+      </motion.div>
+
+      {/* Bulk Delete Dialog */}
+      <Dialog open={bulkDeleteDialog} onClose={() => setBulkDeleteDialog(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Delete {selectedReviews.size} Reviews?</DialogTitle>
+        <DialogContent sx={{ pt: 2 }}>
+          <TextField
+            fullWidth
+            multiline
+            rows={3}
+            placeholder="Enter reason for deletion..."
+            value={bulkDeleteReason}
+            onChange={(e) => setBulkDeleteReason(e.target.value)}
+            label="Deletion Reason"
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setBulkDeleteDialog(false)}>Cancel</Button>
+          <Button
+            onClick={handleBulkDelete}
+            variant="contained"
+            color="error"
+            disabled={!bulkDeleteReason.trim()}
+          >
+            Delete All
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Bulk Approve Dialog */}
+      <Dialog open={bulkApproveDialog} onClose={() => setBulkApproveDialog(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Approve {selectedReviews.size} Reviews?</DialogTitle>
+        <DialogContent sx={{ pt: 2 }}>
+          <Typography>Are you sure you want to approve all selected reviews?</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setBulkApproveDialog(false)}>Cancel</Button>
+          <Button
+            onClick={handleBulkApprove}
+            variant="contained"
+            color="success"
+          >
+            Approve All
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Bulk Hide Dialog */}
+      <Dialog open={bulkHideDialog} onClose={() => setBulkHideDialog(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Hide {selectedReviews.size} Reviews?</DialogTitle>
+        <DialogContent sx={{ pt: 2 }}>
+          <Typography>Are you sure you want to hide all selected reviews?</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setBulkHideDialog(false)}>Cancel</Button>
+          <Button
+            onClick={handleBulkHide}
+            variant="contained"
+            color="warning"
+          >
+            Hide All
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Bulk Flag Dialog */}
+      <Dialog open={bulkFlagDialog} onClose={() => setBulkFlagDialog(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Flag {selectedReviews.size} Reviews?</DialogTitle>
+        <DialogContent sx={{ pt: 2 }}>
+          <Typography>Are you sure you want to flag all selected reviews for review?</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setBulkFlagDialog(false)}>Cancel</Button>
+          <Button
+            onClick={handleBulkFlag}
+            variant="contained"
+            color="error"
+          >
+            Flag All
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Detail Modal */}
       <Dialog open={openModal} onClose={() => setOpenModal(false)} maxWidth="md" fullWidth>

@@ -109,68 +109,147 @@ export default function WeatherForecastCard({ onClick, clickable }) {
     >
       <Card
         sx={{
-          borderRadius: 5,
-          boxShadow: '0 4px 24px 0 rgba(80, 120, 200, 0.10)',
+          borderRadius: '20px',
+          boxShadow: '0 15px 40px rgba(100, 150, 200, 0.15)',
           minWidth: 340,
           maxWidth: 420,
           width: '100%',
           mb: 4,
-          bgcolor: '#fafdff',
+          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+          border: '1px solid rgba(255,255,255,0.2)',
           px: 3,
-          py: 2.5,
+          py: 3,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
           cursor: clickable ? 'pointer' : 'default',
-          transition: 'box-shadow 0.2s',
-          '&:hover': clickable ? { boxShadow: '0 8px 32px 0 rgba(80, 120, 200, 0.18)' } : {},
+          transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+          position: 'relative',
+          overflow: 'hidden',
+          '&:before': {
+            content: '""',
+            position: 'absolute',
+            top: -50,
+            right: -50,
+            width: 200,
+            height: 200,
+            borderRadius: '50%',
+            background: 'rgba(255,255,255,0.1)',
+            pointerEvents: 'none',
+          },
+          '&:hover': clickable ? { 
+            boxShadow: '0 25px 50px rgba(100, 150, 200, 0.25)',
+            transform: 'translateY(-8px)',
+          } : {},
         }}
         onClick={clickable ? onClick : undefined}
       >
-        <CardContent sx={{ p: 0 }}>
-          <Box display="flex" alignItems="center" mb={2}>
-            <CloudQueueRoundedIcon sx={{ color: '#1976d2', mr: 1, fontSize: 28 }} />
-            <Typography variant="h6" fontWeight={800} letterSpacing={0.2}>
-              Weather Forecast
-            </Typography>
+        <CardContent sx={{ p: 0, position: 'relative', zIndex: 1 }}>
+          <Box display="flex" alignItems="center" mb={2.5}>
+            <Box
+              sx={{
+                p: 1.2,
+                borderRadius: '12px',
+                background: 'rgba(255,255,255,0.15)',
+                backdropFilter: 'blur(10px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                mr: 2,
+              }}
+            >
+              <CloudQueueRoundedIcon sx={{ color: '#ffffff', fontSize: 28 }} />
+            </Box>
+            <Box>
+              <Typography variant="h6" fontWeight={800} sx={{ color: '#ffffff', letterSpacing: '0.3px' }}>
+                Weather Forecast
+              </Typography>
+              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.8)', fontWeight: 500 }}>
+                Your next destination
+              </Typography>
+            </Box>
           </Box>
-          <Typography variant="body2" color="text.secondary" mb={2} fontWeight={500}>
-            Your next destination
-          </Typography>
+
           {loading ? (
             <Box display="flex" justifyContent="center" alignItems="center" minHeight={120}>
-              <Typography color="text.secondary">Loading...</Typography>
+              <Typography sx={{ color: 'rgba(255,255,255,0.7)', fontWeight: 600 }}>Loading...</Typography>
             </Box>
           ) : error ? (
             <Box display="flex" justifyContent="center" alignItems="center" minHeight={120}>
-              <Typography color="error.main">{error}</Typography>
+              <Typography sx={{ color: '#ff5252', fontWeight: 600 }}>{error}</Typography>
             </Box>
           ) : weather ? (
             <>
-              <Box display="flex" alignItems="center" justifyContent="center" mb={2}>
-                <Box mr={2} display="flex" flexDirection="column" alignItems="center">
+              <Box display="flex" alignItems="center" justifyContent="space-between" mb={3} pb={3} borderBottom="1px solid rgba(255,255,255,0.2)">
+                <Box display="flex" flexDirection="column" alignItems="center" mr={2}>
                   {getIconByWeatherCodeAndTemp(weather.code, weather.temp, weather.isNight)}
-                  <Typography variant="h2" fontWeight={900} color={weather.temp >= 35 ? '#ff5722' : weather.temp <= 0 ? '#1976d2' : '#FDB813'} lineHeight={1.1}>
-                    {weather.temp}&deg;C
+                  <Typography 
+                    variant="h3" 
+                    fontWeight={900} 
+                    sx={{
+                      color: '#ffffff',
+                      lineHeight: 1,
+                      textShadow: '0 2px 10px rgba(0,0,0,0.2)',
+                    }}
+                  >
+                    {weather.temp}°
                   </Typography>
                 </Box>
-                <Box>
-                  <Typography color="text.primary" fontWeight={700} fontSize={18}>
+                <Box flex={1}>
+                  <Typography sx={{ color: '#ffffff', fontWeight: 700, fontSize: '1rem' }}>
                     {weather.location}
                   </Typography>
-                  <Typography color="text.secondary" fontWeight={500} fontSize={15}>
+                  <Typography sx={{ 
+                    color: 'rgba(255,255,255,0.85)', 
+                    fontWeight: 600, 
+                    fontSize: '0.9rem',
+                    mt: 0.5
+                  }}>
                     {weather.desc}
                   </Typography>
                 </Box>
               </Box>
-              <Box mt={2}>
-                {forecast.map((d) => (
-                  <Box key={d.day} display="flex" alignItems="center" justifyContent="space-between" mb={1.2}>
-                    <Typography variant="body1" fontWeight={600} color="text.secondary">{d.day}</Typography>
+              <Box>
+                {forecast.map((d, idx) => (
+                  <Box 
+                    key={d.day} 
+                    display="flex" 
+                    alignItems="center" 
+                    justifyContent="space-between" 
+                    mb={1.5}
+                    p={1.2}
+                    borderRadius="10px"
+                    sx={{
+                      background: 'rgba(255,255,255,0.08)',
+                      backdropFilter: 'blur(10px)',
+                      transition: 'all 0.3s ease',
+                      '&:hover': {
+                        background: 'rgba(255,255,255,0.15)',
+                      }
+                    }}
+                  >
+                    <Typography 
+                      variant="body2" 
+                      fontWeight={700} 
+                      sx={{ 
+                        color: 'rgba(255,255,255,0.9)',
+                        minWidth: 50,
+                      }}
+                    >
+                      {d.day}
+                    </Typography>
                     <Box display="flex" alignItems="center">
                       {getIconByWeatherCodeAndTemp(d.code, d.temp, d.isNight)}
-                      <Typography variant="body1" fontWeight={700} ml={1} color={d.temp >= 35 ? '#ff5722' : d.temp <= 0 ? '#1976d2' : '#FDB813'}>
-                        {d.temp}&deg;C
+                      <Typography 
+                        variant="body2" 
+                        fontWeight={800} 
+                        ml={1.5} 
+                        sx={{ 
+                          color: '#ffffff',
+                          fontSize: '1rem',
+                        }}
+                      >
+                        {d.temp}°C
                       </Typography>
                     </Box>
                   </Box>

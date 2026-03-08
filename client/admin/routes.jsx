@@ -11,6 +11,7 @@ import CommentModeration from './pages/CommentModeration';
 import AnalyticsReports from './pages/AnalyticsReports';
 import Notifications from './pages/Notifications';
 import Settings from './pages/Settings';
+import ActivityLog from './pages/ActivityLog';
 
 export default function AdminRoutes() {
   return (
@@ -25,6 +26,7 @@ export default function AdminRoutes() {
         <Route path="comments" element={<CommentModeration />} />
         <Route path="analytics" element={<AnalyticsReports />} />
         <Route path="notifications" element={<Notifications />} />
+        <Route path="activity-log" element={<ActivityLog />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

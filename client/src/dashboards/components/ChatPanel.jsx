@@ -26,7 +26,7 @@ const SOCKET_URL = 'http://localhost:3001';
 const POST_TOUR_WINDOW_HOURS = 48;
 const EMOJI_SET = ['😀', '😂', '😍', '🙏', '👍', '🎉', '❤️', '😢', '😘', '🤔', '✨', '🔥', '👌', '💯', '😎'];
 
-export default function ChatPanel() {
+export default function ChatPanel({ bookingId = null }) {
   const [guides, setGuides] = useState([]);
   const [filteredGuides, setFilteredGuides] = useState([]);
   const [search, setSearch] = useState('');
@@ -45,52 +45,87 @@ export default function ChatPanel() {
   const [emojiAnchorEl, setEmojiAnchorEl] = useState(null);
   const [readReceipts, setReadReceipts] = useState({});
   const [processedMessageIds, setProcessedMessageIds] = useState(new Set()); // Track added messages
+  const [isSpecificBookingChat, setIsSpecificBookingChat] = useState(false); // Track if this is a booking-specific chat
   const socketRef = useRef(null);
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
 
-  // Fetch user and only guides with bookings for this tourist
+  // Fetch user and guides - or just load specific booking if bookingId provided
   useEffect(() => {
     const storedUser = localStorage.getItem('user');
     if (storedUser) setUser(JSON.parse(storedUser));
-    // Only show guides with bookings for this tourist
     const tourist = storedUser ? JSON.parse(storedUser) : null;
-    if (tourist && tourist.role === 'tourist') {
+
+    // If bookingId is provided, load only that specific booking
+    if (bookingId && tourist) {
+      setIsSpecificBookingChat(true);
       api.get(`/booking/tourist/${tourist.userId || tourist._id}`)
         .then(res => {
-          // Extract unique guides from bookings
-          // Flatten guideId and fallback to booking fields if needed
-          const guides = (res.data.bookings || [])
-            .map(b => {
-              if (b.guideId && typeof b.guideId === 'object') {
-                return {
-                  ...b.guideId,
-                  userId: b.guideId._id || b.guideId.userId,
-                  name: b.guideId.name || b.guideName || 'No Name',
-                  avatar: b.guideId.avatar || '',
-                  country: b.guideId.country || '',
-                };
-              } else {
-                return {
-                  userId: b.guideId,
-                  name: b.guideName || 'No Name',
-                  avatar: '',
-                  country: '',
-                };
-              }
-            })
-            .filter((v, i, a) => v && a.findIndex(t => t.userId === v.userId) === i);
-          setGuides(guides);
-          setFilteredGuides(guides);
+          // Find the specific booking
+          const booking = (res.data.bookings || []).find(b => b._id === bookingId);
+          if (booking && booking.guideId) {
+            // Extract guide from booking
+            const guide = typeof booking.guideId === 'object' ? {
+              ...booking.guideId,
+              userId: booking.guideId._id || booking.guideId.userId,
+              name: booking.guideId.name || booking.guideName || 'No Name',
+              avatar: booking.guideId.avatar || '',
+              country: booking.guideId.country || '',
+            } : {
+              userId: booking.guideId,
+              name: booking.guideName || 'No Name',
+              avatar: '',
+              country: '',
+            };
+            setGuides([guide]);
+            setFilteredGuides([guide]);
+            // Auto-select this guide
+            setSelectedGuide(guide);
+          }
+        })
+        .catch(err => {
+          console.error('Error loading booking:', err);
         });
     } else {
-      // fallback: show all guides
-      api.get('/guide').then(res => {
-        setGuides(res.data.guides || []);
-        setFilteredGuides(res.data.guides || []);
-      });
+      // Standard flow: show all guides with bookings
+      setIsSpecificBookingChat(false);
+      if (tourist && tourist.role === 'tourist') {
+        api.get(`/booking/tourist/${tourist.userId || tourist._id}`)
+          .then(res => {
+            // Extract unique guides from bookings
+            // Flatten guideId and fallback to booking fields if needed
+            const guides = (res.data.bookings || [])
+              .map(b => {
+                if (b.guideId && typeof b.guideId === 'object') {
+                  return {
+                    ...b.guideId,
+                    userId: b.guideId._id || b.guideId.userId,
+                    name: b.guideId.name || b.guideName || 'No Name',
+                    avatar: b.guideId.avatar || '',
+                    country: b.guideId.country || '',
+                  };
+                } else {
+                  return {
+                    userId: b.guideId,
+                    name: b.guideName || 'No Name',
+                    avatar: '',
+                    country: '',
+                  };
+                }
+              })
+              .filter((v, i, a) => v && a.findIndex(t => t.userId === v.userId) === i);
+            setGuides(guides);
+            setFilteredGuides(guides);
+          });
+      } else {
+        // fallback: show all guides
+        api.get('/guide').then(res => {
+          setGuides(res.data.guides || []);
+          setFilteredGuides(res.data.guides || []);
+        });
+      }
     }
-  }, []);
+  }, [bookingId]);
 
   // Filter guides by search
   useEffect(() => {
@@ -362,7 +397,8 @@ export default function ChatPanel() {
       overflow: 'hidden',
       background: 'linear-gradient(135deg, #f5f5f5 0%, #fafafa 100%)'
     }}>
-      {/* Guide List - Sidebar */}
+      {/* Guide List - Sidebar (Hidden when viewing specific booking chat) */}
+      {!isSpecificBookingChat && (
       <Box sx={{ 
         width: { xs: '100%', sm: 300 }, 
         bgcolor: '#ffffff',
@@ -484,6 +520,7 @@ export default function ChatPanel() {
           })}
         </Box>
       </Box>
+      )}
 
       {/* Chat Window */}
       <Box sx={{ 
@@ -493,7 +530,8 @@ export default function ChatPanel() {
         bgcolor: '#ffffff',
         borderRadius: 0, 
         p: 0,
-        transition: 'all 0.3s'
+        transition: 'all 0.3s',
+        width: isSpecificBookingChat ? '100%' : 'auto'
       }}>
         {selectedGuide ? (
           <>
@@ -534,9 +572,29 @@ export default function ChatPanel() {
                   </Typography>
                 </Box>
               </Box>
-              <IconButton size="small" sx={{ color: '#999' }}>
-                <MoreVertIcon />
-              </IconButton>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                {!isSpecificBookingChat && (
+                  <Tooltip title="Back to guides">
+                    <IconButton 
+                      size="small" 
+                      onClick={() => setSelectedGuide(null)}
+                      sx={{ color: '#999' }}
+                    >
+                      <MoreVertIcon />
+                    </IconButton>
+                  </Tooltip>
+                )}
+                {isSpecificBookingChat && (
+                  <Tooltip title="Close chat">
+                    <IconButton 
+                      size="small" 
+                      sx={{ color: '#999' }}
+                    >
+                      <MoreVertIcon />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Box>
             </Box>
 
             {/* Chat Status Banner */}

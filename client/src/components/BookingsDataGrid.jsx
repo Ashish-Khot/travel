@@ -381,20 +381,12 @@ export default function BookingsDataGrid({ bookings = [], onStatusChange, onChat
       const tokenStr = localStorage.getItem('token');
       console.log('[BookingsDataGrid] User info:', { user: userStr ? JSON.parse(userStr) : 'none', hasToken: !!tokenStr });
       
-      // First, mark the booking as completed
+      // Mark the booking as completed - this endpoint creates the notification internally
       const completeRes = await api.post(`/booking/complete/${msgBooking._id}`, {
         message: completionMessage
       });
       
-      console.log('[BookingsDataGrid] Booking marked as completed:', completeRes.data);
-      
-      // Then, send the notification to the tourist
-      const notificationRes = await api.post('/notifications/guide/complete-tour', {
-        bookingId: msgBooking._id,
-        message: completionMessage
-      });
-      
-      console.log('[BookingsDataGrid] Notification sent successfully:', notificationRes.data);
+      console.log('[BookingsDataGrid] Booking marked as completed and notification sent:', completeRes.data);
       
       setMsgSuccess(true);
       setCompleteTourDialogOpen(false);

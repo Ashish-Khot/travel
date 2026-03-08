@@ -143,13 +143,16 @@ export default function BookGuideDialog({ open, guide, onClose, onConfirm }) {
                     {guide?.verifiedID && <VerifiedIcon sx={{ fontSize: 18, color: '#667eea' }} />}
                   </Stack>
                   <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 0.5 }}>
-                    <Rating value={guide?.rating || 4.5} readOnly size="small" />
+                    <Rating value={guide?.rating || 0} readOnly size="small" />
                     <Typography sx={{ fontSize: '0.85rem', color: '#6B7280' }}>
-                      {guide?.rating?.toFixed(1)} ({guide?.reviewCount || 0})
+                      {guide?.reviewCount > 0 
+                        ? `${guide?.rating?.toFixed(1)} (${guide?.reviewCount})`
+                        : 'No reviews yet'
+                      }
                     </Typography>
                   </Stack>
                   <Typography sx={{ fontSize: '0.9rem', fontWeight: 700, color: '#667eea' }}>
-                    ${guide?.price}/hour
+                    {guide?.currency === 'INR' ? '₹' : '$'}{guide?.price}/{guide?.rateType === 'hourly' ? 'hour' : 'day'}
                   </Typography>
                 </Box>
               </CardContent>
@@ -346,10 +349,10 @@ export default function BookGuideDialog({ open, guide, onClose, onConfirm }) {
                       <Stack spacing={1}>
                         <Stack direction="row" justifyContent="space-between">
                           <Typography sx={{ fontSize: '0.85rem', color: '#6B7280' }}>
-                            ${guide?.price} × {duration} hours
+                            {guide?.currency === 'INR' ? '₹' : '$'}{guide?.price} × {duration} {guide?.rateType === 'hourly' ? 'hours' : 'days'}
                           </Typography>
                           <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, color: '#1F2937' }}>
-                            ${totalPrice}
+                            {guide?.currency === 'INR' ? '₹' : '$'}{totalPrice}
                           </Typography>
                         </Stack>
                         <Stack direction="row" justifyContent="space-between">
@@ -357,7 +360,7 @@ export default function BookGuideDialog({ open, guide, onClose, onConfirm }) {
                             Service fee (5%)
                           </Typography>
                           <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, color: '#1F2937' }}>
-                            ${serviceFee}
+                            {guide?.currency === 'INR' ? '₹' : '$'}{serviceFee}
                           </Typography>
                         </Stack>
                         <Divider sx={{ my: 1 }} />
@@ -366,7 +369,7 @@ export default function BookGuideDialog({ open, guide, onClose, onConfirm }) {
                             Total
                           </Typography>
                           <Typography sx={{ fontWeight: 800, color: '#667eea', fontSize: '1.1rem' }}>
-                            ${finalTotal}
+                            {guide?.currency === 'INR' ? '₹' : '$'}{finalTotal}
                           </Typography>
                         </Stack>
                       </Stack>
@@ -404,7 +407,7 @@ export default function BookGuideDialog({ open, guide, onClose, onConfirm }) {
                     <Stack spacing={1.5}>
                       <Box>
                         <Typography sx={{ fontSize: '0.8rem', color: '#6B7280', mb: 0.3 }}>Guide</Typography>
-                        <Typography sx={{ fontWeight: 600, color: '#1F2937' }}>{guide?.name} ⭐ {guide?.rating?.toFixed(1)}</Typography>
+                        <Typography sx={{ fontWeight: 600, color: '#1F2937' }}>{guide?.name} {guide?.rating > 0 ? `⭐ ${guide?.rating?.toFixed(1)}` : '(No reviews yet)'}</Typography>
                       </Box>
                       <Box>
                         <Typography sx={{ fontSize: '0.8rem', color: '#6B7280', mb: 0.3 }}>📍 Destination</Typography>
@@ -432,7 +435,7 @@ export default function BookGuideDialog({ open, guide, onClose, onConfirm }) {
                           Total Amount
                         </Typography>
                         <Typography sx={{ fontWeight: 800, fontSize: '1.2rem', color: '#667eea' }}>
-                          ${finalTotal}
+                          {guide?.currency === 'INR' ? '₹' : '$'}{finalTotal}
                         </Typography>
                       </Stack>
                     </Stack>

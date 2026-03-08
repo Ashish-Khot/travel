@@ -29,8 +29,8 @@ export default function BookingsDataGrid({ bookings = [], onStatusChange }) {
   const handleCompleteTour = async (bookingId) => {
     setSending(true);
     try {
+      // Only call /booking/complete/:id - this endpoint creates the notification internally
       await api.post(`/booking/complete/${bookingId}`, { message: completeTourMessage });
-      await api.post('/notifications/guide/complete-tour', { bookingId: bookingId, message: completeTourMessage });
       setOpenCompleteTourDialog(false);
       setCompleteTourMessage('Thank you for joining me on this amazing tour! Please share your feedback when you have a moment.');
       setSnackbar({ open: true, message: 'Tour marked as completed! Review request sent to tourist.', severity: 'success' });

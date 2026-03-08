@@ -46,7 +46,8 @@ export default function MyBookings() {
     priceRange: [0, 10000],
     startDate: '',
     endDate: '',
-    sortBy: 'date-desc'
+    sortBy: 'date-desc',
+    guideIds: [] // Filter by specific guides
   });
 
   // Open edit booking modal
@@ -160,12 +161,19 @@ export default function MyBookings() {
       filtered = filtered.filter(b => filters.statuses.includes(b.status));
     }
 
-    // 3. Price range filter
+    // 3. Guide filter
+    if (filters.guideIds.length > 0) {
+      filtered = filtered.filter(b =>
+        filters.guideIds.includes(b.guideId?._id?.toString() || b.guideId?.toString())
+      );
+    }
+
+    // 4. Price range filter
     filtered = filtered.filter(b =>
       b.price >= filters.priceRange[0] && b.price <= filters.priceRange[1]
     );
 
-    // 4. Date range filter
+    // 5. Date range filter
     if (filters.startDate) {
       filtered = filtered.filter(b =>
         new Date(b.startDateTime) >= new Date(filters.startDate)
@@ -177,7 +185,7 @@ export default function MyBookings() {
       );
     }
 
-    // 5. Sorting
+    // 6. Sorting
     filtered.sort((a, b) => {
       switch (filters.sortBy) {
         case 'date-desc':
@@ -218,7 +226,8 @@ export default function MyBookings() {
       priceRange: [0, 10000],
       startDate: '',
       endDate: '',
-      sortBy: 'date-desc'
+      sortBy: 'date-desc',
+      guideIds: []
     });
   };
 
@@ -380,7 +389,7 @@ export default function MyBookings() {
                 }}
               >
                 <Typography variant="caption" sx={{ fontWeight: 700, color: '#9C27B0', textTransform: 'uppercase' }}>Total Spent</Typography>
-                <Typography variant="h6" sx={{ fontWeight: 700, color: '#9C27B0' }}>${stats.totalSpent}</Typography>
+                <Typography variant="h6" sx={{ fontWeight: 700, color: '#9C27B0' }}>₹{stats.totalSpent}</Typography>
               </Paper>
             </motion.div>
           </Box>
@@ -394,6 +403,7 @@ export default function MyBookings() {
         onClearFilters={handleClearFilters}
         totalBookings={bookings.length}
         filteredCount={filteredAndSortedBookings.length}
+        bookings={bookings}
       />
 
       {/* View Mode Toggle */}

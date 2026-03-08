@@ -20,7 +20,7 @@ import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import Divider from '@mui/material/Divider';
 import api from '../../api';
 
-export default function NotificationPanel({ onActionComplete }) {
+export default function NotificationPanel({ onActionComplete, chatNotifications = {}, onChatClick = () => {} }) {
   const [notifications, setNotifications] = useState([]);
   const [anchorEl, setAnchorEl] = useState(null);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
@@ -54,6 +54,9 @@ export default function NotificationPanel({ onActionComplete }) {
   const handleClose = () => {
     setAnchorEl(null);
   };
+
+  // Calculate total notification count (tour notifications + chat notifications)
+  const totalNotificationCount = notifications.length + Object.keys(chatNotifications).length;
 
   const handleReplyClick = (notif, action) => {
     setSelectedNotif({ ...notif, action });
@@ -118,8 +121,8 @@ export default function NotificationPanel({ onActionComplete }) {
           }
         }}
       >
-        <Badge badgeContent={notifications.length} color="error" overlap="circular">
-          {notifications.length > 0 ? <NotificationsIcon /> : <NotificationsNoneIcon />}
+        <Badge badgeContent={totalNotificationCount} color="error" overlap="circular">
+          {totalNotificationCount > 0 ? <NotificationsIcon /> : <NotificationsNoneIcon />}
         </Badge>
       </IconButton>
 
@@ -154,9 +157,9 @@ export default function NotificationPanel({ onActionComplete }) {
               <NotificationsIcon sx={{ color: 'primary.main' }} />
               Notifications
             </Typography>
-            {notifications.length > 0 && (
+            {totalNotificationCount > 0 && (
               <Chip 
-                label={`${notifications.length} New`}
+                label={`${totalNotificationCount} New`}
                 size="small"
                 sx={{ 
                   bgcolor: '#fee2e2',
@@ -170,7 +173,7 @@ export default function NotificationPanel({ onActionComplete }) {
 
           {/* Notifications List */}
           <Stack spacing={2} sx={{ maxHeight: 500, overflowY: 'auto' }}>
-            {notifications.length === 0 ? (
+            {totalNotificationCount === 0 ? (
               <Box sx={{ textAlign: 'center', py: 4 }}>
                 <Typography variant="body2" color="text.secondary" fontWeight={600}>
                   ✨ No notifications
@@ -180,8 +183,105 @@ export default function NotificationPanel({ onActionComplete }) {
                 </Typography>
               </Box>
             ) : (
-              notifications.map((notif, index) => (
-                <Box key={notif.id}>
+              <>
+                {/* Chat Notifications Section */}
+                {Object.keys(chatNotifications).length > 0 && (
+                  <>
+                    <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ px: 0.5, mt: 1 }}>
+                      💬 MESSAGES
+                    </Typography>
+                    {Object.entries(chatNotifications).map(([guideId, notif], index) => (
+                      <Box key={`chat-${guideId}`}>
+                        <Paper 
+                          onClick={() => {
+                            onChatClick();
+                            handleClose();
+                          }}
+                          sx={{ 
+                            p: 2.5, 
+                            display: 'flex', 
+                            flexDirection: 'column', 
+                            gap: 1.5,
+                            bgcolor: '#f0f9ff',
+                            border: '1px solid #06b6d4',
+                            borderRadius: 2.5,
+                            transition: 'all 0.3s ease',
+                            cursor: 'pointer',
+                            '&:hover': {
+                              boxShadow: '0 6px 15px rgba(6,182,212,0.2)',
+                              borderColor: '#0891b2',
+                              bgcolor: '#e0f7ff',
+                              transform: 'translateY(-2px)'
+                            }
+                          }}
+                        >
+                          {/* Header */}
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 2 }}>
+                            <Box sx={{ display: 'flex', gap: 1.5, flex: 1 }}>
+                              <Avatar 
+                                src={notif.avatar}
+                                sx={{ 
+                                  bgcolor: '#cffafe', 
+                                  color: '#06b6d4', 
+                                  fontWeight: 700, 
+                                  width: 40, 
+                                  height: 40,
+                                  fontSize: '0.95rem'
+                                }}
+                              >
+                                {notif.name?.charAt(0)?.toUpperCase() || '?'}
+                              </Avatar>
+                              <Box sx={{ flex: 1 }}>
+                                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 0.5 }}>
+                                  💬 {notif.name}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                                  {notif.unreadCount} unread message{notif.unreadCount !== 1 ? 's' : ''}
+                                </Typography>
+                              </Box>
+                            </Box>
+                            <Chip 
+                              label={notif.unreadCount} 
+                              size="small"
+                              sx={{ 
+                                bgcolor: '#06b6d4', 
+                                color: '#ffffff',
+                                fontWeight: 700,
+                                fontSize: '0.75rem'
+                              }} 
+                            />
+                          </Box>
+
+                          {/* Message Preview */}
+                          <Box sx={{ 
+                            p: 1.5, 
+                            bgcolor: '#e0f7ff', 
+                            borderRadius: 1.5, 
+                            borderLeft: '3px solid #06b6d4'
+                          }}>
+                            <Typography 
+                              variant="body2" 
+                              sx={{ 
+                                color: '#164e63', 
+                                fontSize: '0.85rem',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              {notif.preview}
+                            </Typography>
+                          </Box>
+                        </Paper>
+                      </Box>
+                    ))}
+                    {notifications.length > 0 && <Divider sx={{ my: 1 }} />}
+                  </>
+                )}
+                
+                {/* Tour Notifications Section */}
+                {notifications.map((notif, index) => (
+                  <Box key={notif.id}>
                   <Paper 
                     sx={{ 
                       p: 2.5, 
@@ -298,7 +398,8 @@ export default function NotificationPanel({ onActionComplete }) {
                   </Paper>
                   {index < notifications.length - 1 && <Divider sx={{ my: 0.5 }} />}
                 </Box>
-              ))
+              ))}
+              </>
             )}
           </Stack>
         </Box>

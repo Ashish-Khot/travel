@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Box,
   TextField,
@@ -46,15 +46,38 @@ const BookingFiltersBar = ({
   onFilterChange,
   onClearFilters,
   totalBookings,
-  filteredCount
+  filteredCount,
+  bookings = []
 }) => {
   const [expandFilters, setExpandFilters] = useState(false);
+
+  // Get unique guides from bookings
+  const uniqueGuides = useMemo(() => {
+    const guides = {};
+    bookings.forEach(booking => {
+      if (booking.guideId) {
+        const guideId = booking.guideId._id || booking.guideId;
+        const guideName = booking.guideId.name || 'Unknown Guide';
+        if (!guides[guideId]) {
+          guides[guideId] = { id: guideId, name: guideName };
+        }
+      }
+    });
+    return Object.values(guides);
+  }, [bookings]);
 
   const handleStatusChange = (status) => {
     const newStatuses = filters.statuses.includes(status)
       ? filters.statuses.filter(s => s !== status)
       : [...filters.statuses, status];
     onFilterChange({ ...filters, statuses: newStatuses });
+  };
+
+  const handleGuideChange = (guideId) => {
+    const newGuideIds = filters.guideIds.includes(guideId)
+      ? filters.guideIds.filter(id => id !== guideId)
+      : [...filters.guideIds, guideId];
+    onFilterChange({ ...filters, guideIds: newGuideIds });
   };
 
   const handlePriceChange = (event, newValue) => {
@@ -71,6 +94,7 @@ const BookingFiltersBar = ({
   const activeFiltersCount = [
     filters.searchQuery,
     filters.statuses.length > 0,
+    filters.guideIds.length > 0,
     filters.priceRange[1] < 10000,
     filters.startDate,
     filters.endDate,
@@ -225,10 +249,45 @@ const BookingFiltersBar = ({
               </Box>
             </Box>
 
+            {/* Guide Filter */}
+            {uniqueGuides.length > 0 && (
+              <Box>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5, color: '#1a1a1a' }}>
+                  Filter by Guide
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                  {uniqueGuides.map((guide) => (
+                    <Chip
+                      key={guide.id}
+                      label={guide.name}
+                      onClick={() => handleGuideChange(guide.id)}
+                      variant={filters.guideIds.includes(guide.id) ? 'filled' : 'outlined'}
+                      sx={{
+                        borderColor: '#4F8A8B',
+                        color: filters.guideIds.includes(guide.id) ? 'white' : '#4F8A8B',
+                        backgroundColor: filters.guideIds.includes(guide.id)
+                          ? '#4F8A8B'
+                          : 'transparent',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        transition: 'all 0.3s ease',
+                        '&:hover': {
+                          backgroundColor: '#4F8A8B',
+                          color: 'white',
+                          transform: 'translateY(-2px)',
+                          boxShadow: '0 4px 12px rgba(79, 138, 139, 0.3)'
+                        }
+                      }}
+                    />
+                  ))}
+                </Box>
+              </Box>
+            )}
+
             {/* Price Range Filter */}
             <Box>
               <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2, color: '#1a1a1a' }}>
-                Price Range: ${filters.priceRange[0]} - ${filters.priceRange[1]}
+                Price Range: ₹{filters.priceRange[0]} - ₹{filters.priceRange[1]}
               </Typography>
               <Slider
                 range

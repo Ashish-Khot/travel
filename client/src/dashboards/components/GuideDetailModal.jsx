@@ -164,19 +164,19 @@ export default function GuideDetailModal({ open, guide, onClose, onBook, isFavor
               <Stack direction="row" spacing={1.5} sx={{ py: 1.5, borderTop: '1px solid #f0f0f0', borderBottom: '1px solid #f0f0f0' }}>
                 <Box sx={{ flex: 1, textAlign: 'center' }}>
                   <Typography variant="subtitle2" fontWeight={800} color="#667eea" sx={{ fontSize: '1.1rem' }}>
-                    4.8
+                    {guide.rating > 0 ? guide.rating.toFixed(1) : '—'}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem' }}>
-                    123 reviews
+                    {guide.reviewCount > 0 ? `${guide.reviewCount} ${guide.reviewCount === 1 ? 'review' : 'reviews'}` : 'No reviews'}
                   </Typography>
                 </Box>
                 <Divider orientation="vertical" flexItem />
                 <Box sx={{ flex: 1, textAlign: 'center' }}>
                   <Typography variant="subtitle2" fontWeight={800} color="#667eea" sx={{ fontSize: '1.1rem' }}>
-                    127
+                    {guide.bookings || 0}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem' }}>
-                    Tours
+                    {guide.bookings === 1 ? 'Tour' : 'Tours'}
                   </Typography>
                 </Box>
                 <Divider orientation="vertical" flexItem />
@@ -288,7 +288,7 @@ export default function GuideDetailModal({ open, guide, onClose, onBook, isFavor
                       Starting from
                     </Typography>
                     <Typography variant="h6" fontWeight={900} color="#667eea">
-                      ${guide.price}<span style={{ fontSize: '0.75rem', fontWeight: 600 }}>/day</span>
+                      {guide.currency === 'INR' ? '₹' : '$'}{guide.price}<span style={{ fontSize: '0.75rem', fontWeight: 600 }}>/{guide.rateType === 'hourly' ? 'hr' : 'day'}</span>
                     </Typography>
                   </Stack>
                 </Paper>

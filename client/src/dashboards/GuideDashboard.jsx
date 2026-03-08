@@ -57,7 +57,7 @@ function EarningsPage({ bookings }) {
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' }, mb: 4 }}>
         <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
           <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>TOTAL EARNINGS</Typography>
-          <Typography variant="h4" fontWeight={800} sx={{ color: '#1976d2' }}>${totalEarnings.toFixed(2)}</Typography>
+          <Typography variant="h4" fontWeight={800} sx={{ color: '#1976d2' }}>₹{totalEarnings.toFixed(2)}</Typography>
           <Typography variant="caption" color="success.main" sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
             📈 {completedBookings} completed tours
           </Typography>
@@ -65,7 +65,7 @@ function EarningsPage({ bookings }) {
         
         <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
           <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>THIS MONTH</Typography>
-          <Typography variant="h4" fontWeight={800} sx={{ color: '#10b981' }}>${thisMonth.toFixed(2)}</Typography>
+          <Typography variant="h4" fontWeight={800} sx={{ color: '#10b981' }}>₹{thisMonth.toFixed(2)}</Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
             📅 {bookings.filter(b => new Date(b.startDateTime).getMonth() === new Date().getMonth()).length} bookings
           </Typography>
@@ -73,7 +73,7 @@ function EarningsPage({ bookings }) {
         
         <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
           <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>PENDING PAYMENTS</Typography>
-          <Typography variant="h4" fontWeight={800} sx={{ color: '#f59e0b' }}>${pendingPayments.toFixed(2)}</Typography>
+          <Typography variant="h4" fontWeight={800} sx={{ color: '#f59e0b' }}>₹{pendingPayments.toFixed(2)}</Typography>
           <Typography variant="caption" color="warning.main" sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
             ⏳ {bookings.filter(b => b.status === 'pending' || b.status === 'confirmed').length} bookings
           </Typography>
@@ -82,7 +82,7 @@ function EarningsPage({ bookings }) {
         <Box sx={{ p: 3, bgcolor: '#fff', borderRadius: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '1px solid #f0f0f0' }}>
           <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>AVG PER BOOKING</Typography>
           <Typography variant="h4" fontWeight={800} sx={{ color: '#8b5cf6' }}>
-            ${completedBookings > 0 ? (totalEarnings / completedBookings).toFixed(0) : '0'}
+            ₹{completedBookings > 0 ? (totalEarnings / completedBookings).toFixed(0) : '0'}
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
             💵 Revenue per tour
@@ -107,7 +107,7 @@ function EarningsPage({ bookings }) {
                     transition: 'all 0.3s',
                     '&:hover': { bgcolor: '#1565c0', boxShadow: '0 4px 12px rgba(25, 118, 210, 0.4)' }
                   }}
-                  title={`$${amount.toFixed(2)}`}
+                  title={`₹${amount.toFixed(2)}`}
                 />
                 <Typography variant="caption" sx={{ mt: 1, fontSize: 11, textAlign: 'center' }}>{date}</Typography>
               </Box>
@@ -131,7 +131,7 @@ function EarningsPage({ bookings }) {
                     }} />
                   </Box>
                 </Box>
-                <Typography variant="subtitle2" fontWeight={700} sx={{ minWidth: 70, textAlign: 'right' }}>${amount.toFixed(0)}</Typography>
+                <Typography variant="subtitle2" fontWeight={700} sx={{ minWidth: 70, textAlign: 'right' }}>₹{amount.toFixed(0)}</Typography>
               </Box>
             ))}
           </Box>
@@ -173,7 +173,7 @@ function EarningsPage({ bookings }) {
                         {b.status.charAt(0).toUpperCase() + b.status.slice(1)}
                       </span>
                     </td>
-                    <td style={{ padding: '12px', textAlign: 'right', fontWeight: 700, color: '#1976d2' }}>${b.price.toFixed(2)}</td>
+                    <td style={{ padding: '12px', textAlign: 'right', fontWeight: 700, color: '#1976d2' }}>₹{b.price.toFixed(2)}</td>
                   </tr>
                 ))}
             </tbody>
@@ -472,6 +472,9 @@ import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import TextField from '@mui/material/TextField';
+import MenuItem from '@mui/material/MenuItem';
+import Stack from '@mui/material/Stack';
+import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
 
 const drawerWidth = 240;
@@ -563,7 +566,7 @@ const Drawer = styled(MuiDrawer, { shouldForwardProp: prop => prop !== 'open' })
 
 const metrics = [
   { title: 'Total Bookings', value: 128, icon: <BookingsIcon fontSize="large" color="primary" />, color: 'primary.main', gradient: 'linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)' },
-  { title: 'Monthly Earnings', value: '$2,340', icon: <EarningsIcon fontSize="large" color="success" />, color: 'success.main', gradient: 'linear-gradient(135deg, #fbc2eb 0%, #a6c1ee 100%)' },
+  { title: 'Monthly Earnings', value: '₹2,340', icon: <EarningsIcon fontSize="large" color="success" />, color: 'success.main', gradient: 'linear-gradient(135deg, #fbc2eb 0%, #a6c1ee 100%)' },
   { title: 'Upcoming Tours', value: 7, icon: <TourIcon fontSize="large" color="info" />, color: 'info.main', gradient: 'linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)' },
   { title: 'Rating', value: '4.9', icon: <ReviewsIcon fontSize="large" color="warning" />, color: 'warning.main', gradient: 'linear-gradient(135deg, #fceabb 0%, #f8b500 100%)' },
 ];
@@ -663,7 +666,7 @@ function DashboardPage({ user, bookings, guideProfile, tours }) {
           <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 2 }}>
             <Box>
               <Typography variant="subtitle2" color="text.secondary" fontWeight={600} mb={1}>TOTAL EARNINGS</Typography>
-              <Typography variant="h4" fontWeight={800} sx={{ color: '#10b981' }}>${totalEarnings.toFixed(0)}</Typography>
+              <Typography variant="h4" fontWeight={800} sx={{ color: '#10b981' }}>₹{totalEarnings.toFixed(0)}</Typography>
             </Box>
             <Box sx={{ p: 1.5, bgcolor: '#dcfce7', borderRadius: 2 }}>
               <EarningsIcon sx={{ color: '#10b981', fontSize: 24 }} />
@@ -747,6 +750,36 @@ function DashboardPage({ user, bookings, guideProfile, tours }) {
             <Typography variant="h5" fontWeight={800} sx={{ color: '#f59e0b', mb: 1 }}>{pendingBookings}</Typography>
             <Typography variant="caption" color="text.secondary">Awaiting your response</Typography>
           </Box>
+        </Box>
+      </Box>
+
+      {/* Pricing Card */}
+      <Box sx={{ p: 3, bgcolor: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', borderRadius: 3, boxShadow: '0 4px 15px rgba(102, 126, 234, 0.3)', border: 'none', mb: 4, color: '#fff' }}>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+          <Box>
+            <Typography variant="subtitle2" fontWeight={600} mb={2} sx={{ opacity: 0.9 }}>YOUR PRICING</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, mb: 2 }}>
+              <Typography variant="h3" fontWeight={900} sx={{ color: '#fff' }}>
+                {guideProfile?.currency === 'INR' ? '₹' : '$'}{guideProfile?.price || '0'}
+              </Typography>
+              <Typography variant="h6" fontWeight={600} sx={{ opacity: 0.9 }}>
+                /{guideProfile?.rateType === 'hourly' ? 'hour' : 'day'}
+              </Typography>
+            </Box>
+            <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+              <Chip 
+                label={`Currency: ${guideProfile?.currency || 'USD'}`}
+                size="small"
+                sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff', fontWeight: 600 }}
+              />
+              <Chip 
+                label={`${guideProfile?.rateType === 'hourly' ? 'Hourly' : 'Daily'} Rate`}
+                size="small"
+                sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff', fontWeight: 600 }}
+              />
+            </Box>
+          </Box>
+          <Box sx={{ fontSize: '3rem' }}>💰</Box>
         </Box>
       </Box>
 
@@ -871,7 +904,7 @@ function TourCard({ tour, onEdit, onDelete }) {
         </Box>
         <Box sx={{ flex: 1 }}>
           <Typography variant="caption" color="text.secondary" fontWeight={600}>REVENUE</Typography>
-          <Typography variant="h6" fontWeight={700} sx={{ color: '#10b981' }}>${revenue.toFixed(0)}</Typography>
+          <Typography variant="h6" fontWeight={700} sx={{ color: '#10b981' }}>₹{revenue.toFixed(0)}</Typography>
         </Box>
       </Box>
 
@@ -879,7 +912,7 @@ function TourCard({ tour, onEdit, onDelete }) {
       <Box sx={{ mb: 3 }}>
         <Typography variant="caption" color="text.secondary" fontWeight={600}>PRICE PER DAY</Typography>
         <Typography variant="h5" fontWeight={800} sx={{ color: '#1976d2' }}>
-          ${tour.price || '0'}
+          ₹{tour.price || '0'}
         </Typography>
       </Box>
 
@@ -991,7 +1024,7 @@ const MyToursPage = ({ tours, onCreateTour }) => {
               placeholder="e.g., Morning City Tour"
             />
             <TextField
-              label="Price per Day ($)"
+              label="Price per Day (₹)"
               name="price"
               value={form.price}
               onChange={handleChange}
@@ -1189,6 +1222,21 @@ export default function GuideDashboard() {
 
   // ProfilePage now uses guideProfile
   const ProfilePage = () => {
+    const languageOptions = [
+      'English',
+      'Hindi',
+      'Spanish',
+      'French',
+      'German',
+      'Italian',
+      'Portuguese',
+      'Chinese (Mandarin)',
+      'Chinese (Cantonese)',
+      'Japanese',
+      'Russian',
+      'Arabic',
+      'Other (please specify)'
+    ];
 
     const [edit, setEdit] = useState(false);
     const [form, setForm] = useState({
@@ -1196,7 +1244,11 @@ export default function GuideDashboard() {
       email: user?.email || '',
       phone: guideProfile?.phone || user?.phone || '',
       language: guideProfile?.languages?.[0] || '',
+      customLanguage: '',
       bio: guideProfile?.bio || '',
+      price: guideProfile?.price ?? 0,
+      currency: guideProfile?.currency || 'USD',
+      rateType: guideProfile?.rateType || 'daily',
       avatar: user?.avatar || '',
     });
     const [avatarPreview, setAvatarPreview] = useState(user?.avatar || '');
@@ -1208,13 +1260,27 @@ export default function GuideDashboard() {
     useEffect(() => {
       // Prefer avatar from user, fallback to guideProfile.userId.avatar if available
       const avatar = user?.avatar || guideProfile?.userId?.avatar || '';
+      
+      // Handle languages - extract name if it's an object array
+      let languageName = '';
+      if (guideProfile?.languages && Array.isArray(guideProfile.languages)) {
+        if (guideProfile.languages[0]) {
+          languageName = typeof guideProfile.languages[0] === 'string' 
+            ? guideProfile.languages[0]
+            : guideProfile.languages[0].name || '';
+        }
+      }
+      
       setForm({
         name: user?.name || '',
         email: user?.email || '',
         phone: guideProfile?.phone || user?.phone || '',
-        language: guideProfile?.languages?.[0] || '',
+        language: languageName,
+        customLanguage: '',
         bio: guideProfile?.bio || '',
         price: guideProfile?.price ?? 0,
+        currency: guideProfile?.currency || 'USD',
+        rateType: guideProfile?.rateType || 'daily',
         avatar,
       });
       setAvatarPreview(avatar);
@@ -1258,15 +1324,31 @@ export default function GuideDashboard() {
       setErrorMsg('');
       setSuccessMsg('');
       try {
-        await api.put('/guide/profile', {
+        // Use customLanguage if "Other" is selected, otherwise use selected language
+        const selectedLanguage = form.language === 'Other (please specify)' 
+          ? form.customLanguage 
+          : form.language;
+        
+        if (!selectedLanguage) {
+          setErrorMsg('Please select or specify a language');
+          return;
+        }
+        
+        const payload = {
           bio: form.bio,
-          languages: [form.language],
+          languages: [selectedLanguage],
           phone: form.phone,
-          price: form.price,
-        });
+          price: Number(form.price) || 0,
+          currency: form.currency,
+          rateType: form.rateType,
+        };
+        console.log('Sending payload:', payload);
+        const response = await api.put('/guide/profile', payload);
+        console.log('Update response:', response.data);
         setSuccessMsg('Profile updated!');
       } catch (err) {
-        setErrorMsg('Failed to update profile');
+        console.error('Update error:', err.response?.data || err.message);
+        setErrorMsg(err.response?.data?.message || 'Failed to update profile');
       }
     };
 
@@ -1324,12 +1406,127 @@ export default function GuideDashboard() {
           </Box>
           <Box mb={2}>
             <Typography fontWeight={600} mb={0.5}><span role="img" aria-label="language">🌐</span> Preferred Language</Typography>
-            <TextField fullWidth name="language" value={form.language} onChange={handleChange} sx={{ bgcolor: '#f8f8f2' }} />
+            <TextField
+              select
+              fullWidth
+              name="language"
+              value={form.language}
+              onChange={handleChange}
+              sx={{ bgcolor: '#f8f8f2' }}
+            >
+              <MenuItem value="">Select a language</MenuItem>
+              {languageOptions.map((lang) => (
+                <MenuItem key={lang} value={lang}>{lang}</MenuItem>
+              ))}
+            </TextField>
+            {form.language === 'Other (please specify)' && (
+              <TextField
+                fullWidth
+                label="Please specify your language"
+                name="customLanguage"
+                value={form.customLanguage}
+                onChange={handleChange}
+                placeholder="e.g., Korean, Dutch, Swedish"
+                sx={{ bgcolor: '#f8f8f2', mt: 1.5 }}
+              />
+            )}
           </Box>
-          <Box mb={2}>
-            <Typography fontWeight={600} mb={0.5}><span role="img" aria-label="price">💲</span> Price per day (USD)</Typography>
-            <TextField fullWidth name="price" value={form.price} onChange={handleChange} type="number" sx={{ bgcolor: '#f8f8f2' }} />
+
+          {/* PRICING SETTINGS */}
+          <Box sx={{ bgcolor: '#f3f7fb', p: 3, borderRadius: 2, border: '2px solid #e0e7ff', mb: 2 }}>
+            <Typography fontWeight={700} mb={2.5} sx={{ fontSize: '1.1rem', color: '#1f2937' }}>💰 Pricing Settings</Typography>
+            
+            {/* Price Input */}
+            <Box mb={2}>
+              <Typography fontWeight={600} mb={0.8} sx={{ fontSize: '0.95rem' }}>Set Your Rate</Typography>
+              <Stack direction="row" spacing={1.5}>
+                <TextField
+                  label="Amount"
+                  name="price"
+                  value={form.price}
+                  onChange={handleChange}
+                  type="number"
+                  inputProps={{ step: "0.01", min: "0" }}
+                  sx={{ flex: 1, bgcolor: '#fff' }}
+                  placeholder="e.g., 50"
+                />
+                
+                {/* Currency Selector */}
+                <TextField
+                  select
+                  label="Currency"
+                  name="currency"
+                  value={form.currency}
+                  onChange={handleChange}
+                  sx={{ width: 110, bgcolor: '#fff' }}
+                >
+                  <MenuItem value="USD">$ USD</MenuItem>
+                  <MenuItem value="INR">₹ INR</MenuItem>
+                </TextField>
+
+                {/* Rate Type Selector */}
+                <TextField
+                  select
+                  label="Rate Type"
+                  name="rateType"
+                  value={form.rateType}
+                  onChange={handleChange}
+                  sx={{ width: 110, bgcolor: '#fff' }}
+                >
+                  <MenuItem value="hourly">/Hour</MenuItem>
+                  <MenuItem value="daily">/Day</MenuItem>
+                </TextField>
+              </Stack>
+            </Box>
+
+            {/* Rate Preview */}
+            <Box sx={{ bgcolor: '#e8f5e9', p: 1.5, borderRadius: 1.5, border: '1px solid #81c784', mb: 2 }}>
+              <Typography variant="body2" sx={{ color: '#2e7d32', fontWeight: 600 }}>
+                📊 Your Rate: <span style={{ fontSize: '1.1rem', fontWeight: 800, color: '#1b5e20' }}>
+                  {form.currency === 'USD' ? '$' : '₹'}{form.price}
+                </span> per {form.rateType === 'hourly' ? 'hour' : 'day'}
+              </Typography>
+            </Box>
+
+            {/* Currency Conversion Info */}
+            <Box sx={{ bgcolor: '#fff3cd', p: 1.5, borderRadius: 1.5, border: '1px solid #ffc107' }}>
+              <Typography variant="caption" sx={{ color: '#856404', fontWeight: 600 }}>
+                💡 {form.currency === 'USD' 
+                  ? `Equivalent: ₹${(form.price * 83).toFixed(2)}/day (approx. @83 INR/USD)`
+                  : `Equivalent: $${(form.price / 83).toFixed(2)}/day (approx. @83 INR/USD)`
+                }
+              </Typography>
+            </Box>
+
+            {/* Pricing Tiers Info */}
+            <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid #e0e7ff' }}>
+              <Typography fontWeight={600} sx={{ fontSize: '0.95rem', mb: 1.5, color: '#4f46e5' }}>📈 Pricing Recommendations</Typography>
+              <Stack spacing={1}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 1, bgcolor: '#ffffff', borderRadius: 1, border: '1px solid #ddd' }}>
+                  <Box>
+                    <Typography variant="caption" fontWeight={600}>Budget Guide</Typography>
+                    <Typography variant="caption" color="text.secondary">Good for starting out</Typography>
+                  </Box>
+                  <Typography variant="caption" fontWeight={700} sx={{ color: '#10b981' }}>₹1,600-4,000</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 1, bgcolor: '#eff6ff', borderRadius: 1, border: '1px solid #bfdbfe', background: form.price >= 50 && form.price <= 100 ? '#dbeafe' : '#ffffff' }}>
+                  <Box>
+                    <Typography variant="caption" fontWeight={600}>Standard Guide</Typography>
+                    <Typography variant="caption" color="text.secondary">Most popular choice</Typography>
+                  </Box>
+                  <Typography variant="caption" fontWeight={700} sx={{ color: '#1976d2' }}>₹4,000-8,000</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 1, bgcolor: '#faf5ff', borderRadius: 1, border: '1px solid #e9d5ff' }}>
+                  <Box>
+                    <Typography variant="caption" fontWeight={600}>Premium Guide</Typography>
+                    <Typography variant="caption" color="text.secondary">Expert with high ratings</Typography>
+                  </Box>
+                  <Typography variant="caption" fontWeight={700} sx={{ color: '#9333ea' }}>₹8,000+</Typography>
+                </Box>
+              </Stack>
+            </Box>
           </Box>
+
           <Box mb={2}>
             <Typography fontWeight={600} mb={0.5}><span role="img" aria-label="bio">📝</span> Bio</Typography>
             <TextField fullWidth name="bio" value={form.bio} onChange={handleChange} multiline rows={2} sx={{ bgcolor: '#f8f8f2' }} />

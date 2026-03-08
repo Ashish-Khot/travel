@@ -10,6 +10,7 @@ import ListItemText from '@mui/material/ListItemText';
 import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
+import Badge from '@mui/material/Badge';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import ExploreIcon from '@mui/icons-material/TravelExplore';
 import PeopleAltIcon from '@mui/icons-material/Groups';
@@ -38,8 +39,6 @@ const iconMap = {
   'Travel Tips': <TipsIcon sx={{ color: 'primary.main' }} />,
   Travelogue: <MenuBookIcon sx={{ color: 'primary.main' }} />,
   Emergency: <EmergencyIcon sx={{ color: 'error.main' }} />,
-  Profile: <PersonIcon sx={{ color: 'primary.main' }} />,
-  Settings: <SettingsIcon sx={{ color: 'primary.main' }} />,
 };
 
 const StyledDrawer = styled(Drawer)(({ theme }) => ({
@@ -55,7 +54,7 @@ const StyledDrawer = styled(Drawer)(({ theme }) => ({
   },
 }));
 
-export default function SidebarNav({ open, onToggle, navItems = [], selectedTab, onSelect }) {
+export default function SidebarNav({ open, onToggle, navItems = [], selectedTab, onSelect, chatUnreadCount = 0 }) {
   return (
     <StyledDrawer
       variant="permanent"
@@ -105,7 +104,13 @@ export default function SidebarNav({ open, onToggle, navItems = [], selectedTab,
                   justifyContent: 'center',
                 }}
               >
-                {iconMap[item.label]}
+                {item.label === 'Chat' ? (
+                  <Badge badgeContent={chatUnreadCount} color="error" overlap="circular">
+                    {iconMap[item.label]}
+                  </Badge>
+                ) : (
+                  iconMap[item.label]
+                )}
               </ListItemIcon>
               <ListItemText
                 primary={item.label}

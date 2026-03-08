@@ -14,6 +14,7 @@ const chatRoutes = require('./routes/chat');
 const notificationsRoutes = require('./routes/notifications');
 const travelogueRouter = require('./routes/travelogue');
 const destinationRouter = require('./routes/destination');
+const voiceAssistantRouter = require('./routes/voiceAssistant');
 
 const roomRouter = require('./routes/room');
 const hotelRouter = require('./routes/hotel');
@@ -66,6 +67,7 @@ app.use('/api/booking', bookingRouter);
 app.use('/api/chat', chatRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/review', reviewRouter);
+app.use('/api/voiceAssistant', voiceAssistantRouter);
 
 // Content routes
 app.use('/api/travelogue', travelogueRouter);

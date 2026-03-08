@@ -53,13 +53,24 @@ export default function ExploreGuides() {
           (res.data.guides || [])
             .filter((g) => g.approved && g.userId)
             .map(async (g) => {
-              // Fetch review count for this guide
+              // Fetch reviews for this guide and calculate actual rating
               let reviewCount = 0;
+              let averageRating = 0;
               try {
-                const reviewRes = await api.get(`/review/${g._id}`);
-                reviewCount = reviewRes.data.reviews?.length || 0;
+                const guideUserId = g.userId._id || g.userId;
+                const reviewRes = await api.get(`/review/guide/${guideUserId}/reviews`);
+                const reviews = reviewRes.data.reviews || [];
+                reviewCount = reviews.length;
+                
+                // Calculate average rating from actual reviews
+                if (reviews.length > 0) {
+                  const totalRating = reviews.reduce((sum, review) => sum + (review.rating || 0), 0);
+                  averageRating = parseFloat((totalRating / reviews.length).toFixed(1));
+                } else {
+                  averageRating = 0;
+                }
               } catch (e) {
-                // Reviews endpoint might not exist
+                // Reviews endpoint might not exist or error fetching
               }
 
               // Calculate days since last booking
@@ -92,7 +103,9 @@ export default function ExploreGuides() {
                 location: g.userId.country || 'Global',
                 languages: languageList,
                 price: g.price || 0,
-                rating: g.ratings && g.ratings > 0 ? g.ratings : 4.5,
+                currency: g.currency || 'USD',
+                rateType: g.rateType || 'daily',
+                rating: averageRating,
                 description: g.bio || 'Experienced local guide with passion for sharing culture',
                 tags: g.tags || ['Local Expert', 'Friendly', 'Experienced'],
                 experienceYears: g.experienceYears || 5,

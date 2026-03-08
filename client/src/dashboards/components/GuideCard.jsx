@@ -147,32 +147,6 @@ export default function GuideCard({ guide, onBook, onViewMore, isFavorite, onFav
             </Box>
           )}
 
-          {/* Rating Badge - Top Left */}
-          {guide.rating && guide.rating > 0 && (
-            <Box
-              sx={{
-                position: 'absolute',
-                top: 10,
-                left: 10,
-                background: 'rgba(255,255,255,0.98)',
-                color: '#fbbf24',
-                px: 1.2,
-                py: 0.4,
-                borderRadius: 1.2,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 0.3,
-                zIndex: 2,
-                boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
-              }}
-            >
-              <span style={{ fontSize: '0.95rem' }}>⭐</span>
-              <Typography sx={{ fontSize: '0.85rem', fontWeight: 700, color: '#111827' }}>
-                {guide.rating.toFixed(1)}
-              </Typography>
-            </Box>
-          )}
-
           {/* Favorite Button - Bottom Right */}
           <IconButton
             onClick={handleFavorite}
@@ -240,7 +214,10 @@ export default function GuideCard({ guide, onBook, onViewMore, isFavorite, onFav
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.2 }}>
               <Rating value={Math.round(guide.rating * 2) / 2} readOnly size="small" />
               <Typography sx={{ fontSize: '0.75rem', color: '#9CA3AF', fontWeight: 500 }}>
-                {guide.reviewCount || 0}
+                {guide.reviewCount > 0 
+                  ? `${guide.rating.toFixed(1)} (${guide.reviewCount})`
+                  : 'No reviews yet'
+                }
               </Typography>
             </Box>
             {guide.successRate && guide.successRate > 0 && (
@@ -383,11 +360,11 @@ export default function GuideCard({ guide, onBook, onViewMore, isFavorite, onFav
                   Starting from
                 </Typography>
                 <Typography sx={{ fontSize: '1.15rem', fontWeight: 800, color: '#667eea' }}>
-                  ${guide.price}
+                  {guide.currency === 'INR' ? '₹' : '$'}{guide.price}
                 </Typography>
               </Box>
               <Typography variant="caption" sx={{ fontSize: '0.7rem', color: '#9CA3AF', fontWeight: 500 }}>
-                per hour
+                per {guide.rateType === 'hourly' ? 'hour' : 'day'}
               </Typography>
             </Stack>
           </Box>

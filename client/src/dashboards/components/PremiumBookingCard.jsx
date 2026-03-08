@@ -71,6 +71,17 @@ const PremiumBookingCard = ({
   const [expanded, setExpanded] = useState(false);
   const config = statusConfig[booking.status] || statusConfig.pending;
 
+  // Get currency symbol and rate type info
+  const getCurrencyInfo = () => {
+    const currency = booking.guideId?.currency || 'INR';
+    const rateType = booking.guideId?.rateType || 'daily';
+    const symbol = currency === 'INR' ? '₹' : '$';
+    const rateTypeLabel = rateType === 'hourly' ? '/hour' : '/day';
+    return { symbol, rateTypeLabel, currency, rateType };
+  };
+
+  const currencyInfo = getCurrencyInfo();
+
   // Calculate days until tour
   const daysUntil = booking.startDateTime
     ? Math.ceil((new Date(booking.startDateTime) - new Date()) / (1000 * 60 * 60 * 24))
@@ -173,19 +184,23 @@ const PremiumBookingCard = ({
 
           {/* Price and More Menu */}
           <Box sx={{ textAlign: 'right' }}>
-            <Typography
-              sx={{
-                fontSize: '1.8rem',
-                fontWeight: 700,
-                background: 'linear-gradient(135deg, #4F8A8B 0%, #6BA8AC 100%)',
-                backgroundClip: 'text',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                mb: 1
-              }}
-            >
-              ${booking.price || 0}
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'flex-end', gap: 0.5, mb: 1 }}>
+              <Typography
+                sx={{
+                  fontSize: '1.8rem',
+                  fontWeight: 700,
+                  background: 'linear-gradient(135deg, #4F8A8B 0%, #6BA8AC 100%)',
+                  backgroundClip: 'text',
+                  WebkitBackgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent'
+                }}
+              >
+                {currencyInfo.symbol}{booking.price || 0}
+              </Typography>
+              <Typography variant="caption" sx={{ fontWeight: 600, color: '#4F8A8B', mb: 0.25 }}>
+                {currencyInfo.rateTypeLabel}
+              </Typography>
+            </Box>
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
               Total Price
             </Typography>

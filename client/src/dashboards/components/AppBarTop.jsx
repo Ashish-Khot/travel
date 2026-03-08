@@ -9,7 +9,11 @@ import IconButton from '@mui/material/IconButton';
 import Avatar from '@mui/material/Avatar';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import Box from '@mui/material/Box';
 import SearchIcon from '@mui/icons-material/Search';
+import Brightness4Icon from '@mui/icons-material/Brightness4';
+import Brightness7Icon from '@mui/icons-material/Brightness7';
+import Tooltip from '@mui/material/Tooltip';
 import { alpha, styled } from '@mui/material/styles';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import NotificationPanel from './NotificationPanel';
@@ -52,7 +56,14 @@ const StyledInputBase = styled(InputBase)(({ theme }) => ({
   },
 }));
 
-export default function AppBarTop({ user, onActionComplete }) {
+export default function AppBarTop({ 
+  user, 
+  onActionComplete, 
+  isDarkMode = false, 
+  onThemeToggle = () => {},
+  chatNotifications = {},
+  onChatClick = () => {}
+}) {
   const [anchorEl, setAnchorEl] = React.useState(null);
 
   const handleMenu = (event) => {
@@ -60,6 +71,23 @@ export default function AppBarTop({ user, onActionComplete }) {
   };
   const handleClose = () => {
     setAnchorEl(null);
+  };
+
+  const handleProfileClick = () => {
+    // Dispatch event to navigate to Profile
+    window.dispatchEvent(new CustomEvent('navigateTab', { detail: { tab: 'Profile' } }));
+    handleClose();
+  };
+
+  const handleSettingsClick = () => {
+    // Dispatch event to navigate to Settings
+    window.dispatchEvent(new CustomEvent('navigateTab', { detail: { tab: 'Settings' } }));
+    handleClose();
+  };
+
+  const handleLogout = () => {
+    localStorage.clear();
+    window.location.href = '/login';
   };
 
   return (
@@ -79,7 +107,26 @@ export default function AppBarTop({ user, onActionComplete }) {
           />
         </Search>
         <div style={{ flexGrow: 1 }} />
-        <NotificationPanel onActionComplete={onActionComplete} />
+        
+        {/* Theme Toggle Button */}
+        <Tooltip title={isDarkMode ? 'Light Mode' : 'Dark Mode'}>
+          <IconButton 
+            onClick={onThemeToggle}
+            sx={{ mr: 1 }}
+          >
+            {isDarkMode ? (
+              <Brightness7Icon sx={{ color: '#FDB813' }} />
+            ) : (
+              <Brightness4Icon sx={{ color: '#667eea' }} />
+            )}
+          </IconButton>
+        </Tooltip>
+
+        <NotificationPanel 
+          onActionComplete={onActionComplete}
+          chatNotifications={chatNotifications}
+          onChatClick={onChatClick}
+        />
         <IconButton onClick={handleMenu} sx={{ ml: 2 }}>
           <Avatar alt={user?.name || 'User'} src={user?.avatar} />
         </IconButton>
@@ -89,10 +136,32 @@ export default function AppBarTop({ user, onActionComplete }) {
           onClose={handleClose}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          PaperProps={{
+            sx: {
+              boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+              borderRadius: 2,
+              mt: 1,
+            }
+          }}
         >
-          <MenuItem onClick={handleClose}>Profile</MenuItem>
-          <MenuItem onClick={handleClose}>Settings</MenuItem>
-          <MenuItem onClick={handleClose}>Logout</MenuItem>
+          <MenuItem disabled sx={{ color: '#666', fontWeight: 600, pb: 1 }}>
+            {user?.name || 'User'}
+          </MenuItem>
+          <MenuItem sx={{ borderTop: '1px solid #eee' }}>
+            <Box sx={{ pt: 1 }} />
+          </MenuItem>
+          <MenuItem onClick={handleProfileClick} sx={{ fontWeight: 500 }}>
+            👤 My Profile
+          </MenuItem>
+          <MenuItem onClick={handleSettingsClick} sx={{ fontWeight: 500 }}>
+            ⚙️ Settings
+          </MenuItem>
+          <MenuItem sx={{ borderTop: '1px solid #eee', mt: 1 }}>
+            <Box sx={{ pt: 1 }} />
+          </MenuItem>
+          <MenuItem onClick={handleLogout} sx={{ color: '#d32f2f', fontWeight: 500 }}>
+            🚪 Logout
+          </MenuItem>
         </Menu>
       </Toolbar>
     </AppBar>

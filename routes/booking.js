@@ -84,7 +84,7 @@ router.delete('/:id', verifyToken, authorizeRoles('tourist'), async (req, res) =
 router.get('/tourist/:userId', async (req, res) => {
   try {
     const bookings = await Booking.find({ touristId: req.params.userId })
-      .populate('guideId', 'name email country avatar');
+      .populate('guideId', 'name email country avatar price currency rateType');
     res.json({ bookings });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });

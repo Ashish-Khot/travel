@@ -22,6 +22,16 @@ const GuideSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  currency: {
+    type: String,
+    enum: ['USD', 'INR'],
+    default: 'USD'
+  },
+  rateType: {
+    type: String,
+    enum: ['hourly', 'daily'],
+    default: 'daily'
+  },
   ratings: {
     type: Number,
     default: 4.5
